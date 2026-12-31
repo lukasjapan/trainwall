@@ -6,6 +6,8 @@
  * The device that holds the shared id is the big screen. The id is made from SECRET and the home internet
  * address, so only devices on the same Wi-Fi arrive at the same one.
  */
+/* Switched off for now: everybody simply gets the game. Add ?phones to the address to use it, or set this to true. */
+const PHONES = /[?&]phones\b/.test(location.search);
 const BROKER = 'wss://0.peerjs.com/peerjs';
 const SECRET = 'trainwall-7c1f0e5b92';
 const ICE = { iceServers: [{ urls: 'stun:stun.cloudflare.com:3478' }, { urls: 'stun:stun.l.google.com:19302' }] };
@@ -282,7 +284,7 @@ async function findHome() { // Cloudflare tells every page the address it is cal
   return 'trainwall-' + [...new Uint8Array(h)].slice(0, 12).map(b => b.toString(16).padStart(2, '0')).join('');
 }
 render();
-if (location.protocol === 'file:') host();
+if (!PHONES || location.protocol === 'file:') host();
 else {
   findHome().then(id => { hostId = id; connect(); }).catch(() => { if (mode === 'boot') host(); });
   setTimeout(() => { if (mode === 'boot') host(); }, 4000); // no answer: play here, and offer it to the others once there is one

@@ -98,8 +98,10 @@ function drawFolk(f) {
     ctx.save(); ctx.translate(x, y); ctx.rotate(lean);
     rr(ctx, -3.1, -8.5, 6.2, 9.5, 2.8, f.top);
     ctx.fillStyle = f.skin; ctx.beginPath(); ctx.arc(.3, -11.8, 3.6, 0, TAU); ctx.fill();
-    ctx.fillStyle = f.hat || f.hair; ctx.beginPath(); ctx.arc(0, -12.4, 3.9, Math.PI * .93, TAU * .985); if (!f.hat) ctx.arc(-1.6, -11.4, 2.6, -.6, Math.PI * .8); ctx.fill();
-    if (f.hat) rr(ctx, -.5, -13.3, 6, 1.5, .7, f.hat);
+    const wool = season === 3 && (f.hat || f.paint); // hat and scarf in winter
+    ctx.fillStyle = wool || f.hat || f.hair; ctx.beginPath(); ctx.arc(0, -12.4, 3.9, Math.PI * .93, TAU * .985); if (!f.hat && !wool) ctx.arc(-1.6, -11.4, 2.6, -.6, Math.PI * .8); ctx.fill();
+    if (wool) { rr(ctx, -4, -13.6, 8, 2, 1, '#fffaf0'); ctx.fillStyle = '#fffaf0'; ctx.beginPath(); ctx.arc(0, -16.8, 1.7, 0, TAU); ctx.fill(); rr(ctx, -3.3, -9.2, 6.6, 2.2, 1.1, wool); rr(ctx, -4.6, -8.6, 2.2, 5, 1, wool); }
+    else if (f.hat) rr(ctx, -.5, -13.3, 6, 1.5, .7, f.hat);
     ctx.restore();
   };
   ctx.save(); ctx.translate(q.x, q.y);
@@ -112,6 +114,10 @@ function drawFolk(f) {
     line(2, arm, [0, -14 - bob], [k * 1.1 - .5, -8.6 - bob]);
     body(0, -7 - bob, 0);
     line(2, arm, [0, -13.500 - bob], [-k * 1.1 + .5, -8.2 - bob]);
+  } else if (f.kind === 'skate') { // one leg glides, the other pushes; a tap makes a twirl
+    ctx.scale(h < .4 ? Math.cos(h / .4 * TAU) : 1, 1); const k = sw * 5;
+    line(2.4, mix(f.legs, '#2a2040', .2), [-.5, -8], [-2 - Math.max(0, k), -1.8 - Math.max(0, k) * .5]); line(2.4, f.legs, [-.5, -8], [1.5 + Math.max(0, -k) * .4, -1.8]);
+    line(1.2, '#6d7a8c', [-1.5, -.2], [4.5, -.2]); line(2, arm, [0, -14.5], [-5.5, -12 + k * .4]); body(-.5, -8, .14); line(2, arm, [.8, -14.5], [6, -12 - k * .4]);
   } else if (f.kind === 'car') drawAuto(f);
   else if (f.kind === 'bike') {
     const px = Math.cos(f.step) * 2, py = Math.sin(f.step) * 2;

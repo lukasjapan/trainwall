@@ -12,6 +12,9 @@ Museum in Ebina. All graphics, sounds and code here are our own.
 - Drag anywhere to lay track. A train follows your finger. Several fingers or people can draw at once.
 - Join two track ends to make a longer railway, or bring the ends together for a loop.
 - Mountains get tunnels and the river gets bridges.
+- There are lakes and forests. Track crosses lakes on bridges, and forests make room for houses.
+- Every season has its own life (`nature.js`): blossom, butterflies, ducklings and a rainbow in spring; sailing boats, parasols, sunflowers and fireflies in summer; coloured leaves, pumpkins, mushrooms and geese in autumn; frozen lakes with skaters, snowmen, woolly hats and fairy lights in winter.
+- The buttons at the top left bring the next season and switch between day and night.
 - Houses, shops, a school, a castle and more appear as you build. They hop aside for new track.
 - The ring around the sun fills up as you draw: evening, then a night with fireworks, then the next season. A day lasts at least 100 seconds and a night about a minute (`DAY_TIME`, `FEST_TIME` and friends at the top of `night.js`).
 - People walk, cycle, ride kick scooters and drive cars between the houses, and wait for passing trains (`folk.js`). Aeroplanes and helicopters fly over (`air.js`).
@@ -24,6 +27,8 @@ Museum in Ebina. All graphics, sounds and code here are our own.
 Plain HTML and canvas in `public/`, with no dependencies. `art.js` is how things look, `sound.js` is the jazz band and all sounds, `night.js` is the length of the day and the lights, `game.js` is the world and the rules. To run it, open `public/index.html`.
 
 ## Big screen and phones
+
+**Switched off for now.** Add `?phones` to the address to use it, or set `PHONES` to `true` in `link.js`.
 
 Open the page on the big screen first: it finds no other game in the house and simply starts. Every further device on
 the same Wi-Fi is asked whether to **draw from here** (the phone becomes a pad, a small map of the big screen),

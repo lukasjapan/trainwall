@@ -1,5 +1,5 @@
 'use strict';
-/* How everything looks and sounds. game.js holds the world and the rules. */
+/* How everything looks. game.js holds the world and the rules. */
 const TAU = Math.PI * 2;
 const rnd = (a = 1, b) => b === undefined ? Math.random() * a : a + Math.random() * (b - a);
 const pick = a => a[Math.floor(Math.random() * a.length)];
@@ -15,10 +15,10 @@ function mix(a, b, k) {
 const CAR = 38;             // length of one train car including the gap
 /* ---------- look ---------- */
 const SEASONS = [
-  { grass: '#d3ebb4', dots: '#bfdf9b', leaf: ['#f7a8bd', '#8ccb7a', '#fbc4cf'], pine: '#5fb08a', fall: ['#f7a8bd', '#fbd0da'] },
+  { grass: '#d3ebb4', dots: '#bfdf9b', leaf: ['#f7a8bd', '#9ad584', '#fbc4cf', '#f7a8bd'], pine: '#5fb08a', fall: ['#f7a8bd', '#fbd0da'] },
   { grass: '#bfe6a0', dots: '#a5d784', leaf: ['#5dbb6b', '#7ccc5f', '#46a878'], pine: '#3d9a78', fall: null },
-  { grass: '#efdca4', dots: '#e4ca85', leaf: ['#ee8a45', '#e5b23c', '#d9604a'], pine: '#7a9a5c', fall: ['#ee8a45', '#e5b23c', '#d9604a'] },
-  { grass: '#edf3f6', dots: '#dbe7ee', leaf: ['#c9dfe6', '#dcebf0', '#b9d5df'], pine: '#7fb3ae', fall: ['#ffffff'] },
+  { grass: '#efdca4', dots: '#e4ca85', leaf: ['#ee8a45', '#e5b23c', '#d9604a', '#c94f3d', '#f2a24a'], pine: '#7a9a5c', fall: ['#ee8a45', '#e5b23c', '#d9604a'] },
+  { grass: '#edf3f6', dots: '#dbe7ee', leaf: ['#c9dfe6', '#dcebf0', '#b9d5df'], pine: '#4f9484', fall: ['#ffffff'] },
 ];
 const WALLS = ['#fff3dc', '#ffd9cf', '#d5ecf2', '#ffe9a8', '#e6dcf5', '#d9f0d2'];
 const ROOFS = ['#f2705c', '#2f9c95', '#f0a63a', '#8b6bb8', '#4f8fd0', '#e0668f'];
@@ -66,6 +66,10 @@ function block(g, lit, x, w, h, d, wall, roof, gable) {
       poly(g, roofTop, [x - 1, -h], [x + dx, dy - h], [r + dx, dy - h], [r + 1, -h]);
       rr(g, x - 2, -h - 1, w + 4, 6, 3, mix(roof, '#4a2030', .14));
     }
+    if (season === 3) { // snow lies on the edge and hangs over a little
+      g.strokeStyle = '#ffffff'; g.lineWidth = 3.4; g.lineCap = g.lineJoin = 'round'; g.beginPath();
+      if (gable) { g.moveTo(x - 4, -h + .5); g.lineTo(a, -h - gable - 4.5); g.lineTo(r + 4, -h + .5); } else { g.moveTo(x - 1, -h - 1); g.lineTo(r + 1, -h - 1); } g.stroke();
+    }
   }
   const n = Math.max(1, Math.round(h / 24)); // windows on the side wall
   for (let i = 0; i < n; i++) {
@@ -80,7 +84,15 @@ const door = (g, lit, x, w = 11, h = 16) => rr(g, x - w / 2, -h, w, h, [w / 2, w
 const ART = {
   tree(g, lit, v) {
     if (lit) return;
-    const c = SEASONS[season].leaf[v % 3];
+    const c = SEASONS[season].leaf[v % SEASONS[season].leaf.length];
+    if (season === 3) { // bare, with snow along the branches
+      g.fillStyle = '#ffffff'; g.beginPath(); g.ellipse(0, 1, 12, 4, 0, 0, TAU); g.fill(); g.lineCap = 'round';
+      const twigs = [[0, 0, 0, -26, 5], [0, -12, -11, -25, 3], [0, -15, 11, -28, 3], [0, -22, -6, -37, 2.6], [0, -22, 6, -39, 2.6], [-7, -20, -14, -21, 2], [7, -23, 14, -23, 2]];
+      for (const [x, y, u, w, l] of twigs) { g.strokeStyle = '#8d6b5a'; g.lineWidth = l; g.beginPath(); g.moveTo(x, y); g.lineTo(u, w); g.stroke(); }
+      for (const [x, y, u, w, l] of twigs.slice(1)) { g.strokeStyle = '#ffffff'; g.lineWidth = l; g.beginPath(); g.moveTo(x + (u - x) * .35, y + (w - y) * .35 - 2); g.lineTo(u, w - 2); g.stroke(); }
+      return;
+    }
+    if (season === 2) for (const [x, y, i] of [[-15, 1, 0], [-9, 5, 1], [-3, 3, 2], [5, 5, 0], [11, 2, 1], [16, 4, 2], [-12, -2, 2], [9, -1, 0]]) { g.fillStyle = SEASONS[2].leaf[(i + v) % 5]; g.beginPath(); g.ellipse(x, y, 2.8, 1.6, x, 0, TAU); g.fill(); }
     rr(g, -3, -14, 6, 14, 2, '#a8744f');
     g.fillStyle = mix(c, '#50406a', .16); g.beginPath(); g.arc(0, -25, 15, 0, TAU); g.fill();
     g.fillStyle = c; g.beginPath(); g.arc(-1.500, -27, 13, 0, TAU); g.fill();
@@ -90,10 +102,27 @@ const ART = {
     if (lit) return;
     const c = SEASONS[season].pine;
     rr(g, -3, -8, 6, 8, 2, '#a8744f');
-    [[14, -7, 17], [11.500, -18, 15], [8, -28, 14]].forEach(([w, y, h], i) => poly(g, mix(c, '#ffffff', i * .14 + (season === 3 ? .25 : 0)), [-w, y], [w, y], [0, y - h]));
+    [[14, -7, 17], [11.500, -18, 15], [8, -28, 14]].forEach(([w, y, h], i) => poly(g, mix(c, '#ffffff', i * .14), [-w, y], [w, y], [0, y - h]));
+    if (season === 3) for (const [w, y, h] of [[14, -7, 17], [11.5, -18, 15], [8, -28, 14]]) poly(g, '#ffffff', [-w * .55, y - h * .5], [-w * .2, y - h * .36], [w * .1, y - h * .52], [w * .5, y - h * .42], [0, y - h]);
   },
-  flower(g, lit, v) {
+  flower(g, lit, v) { // blossom, sunflowers, pumpkins and mushrooms, snowmen
     if (lit) return;
+    const dot = (x, y, r, c, ry = r) => { g.fillStyle = c; g.beginPath(); g.ellipse(x, y, r, ry, 0, 0, TAU); g.fill(); };
+    if (season === 1 && v % 2) {
+      g.strokeStyle = '#4d9a52'; g.lineWidth = 2.4; g.beginPath(); g.moveTo(0, 0); g.lineTo(0, -17); g.stroke(); dot(-4, -6, 4, '#5dbb6b', 2); dot(4, -9, 4, '#5dbb6b', 2);
+      for (let i = 0; i < 10; i++) dot(Math.cos(i * TAU / 10) * 6, -19 + Math.sin(i * TAU / 10) * 6, 2.7, i % 2 ? '#ffd84f' : '#f7bd36'); dot(0, -19, 4.2, '#8a5a3c'); return;
+    }
+    if (season === 2) {
+      if (v % 2) { for (const [x, r] of [[-5, 5], [5, 5], [0, 5.5]]) dot(x, -5.5, r, x ? '#e07a2f' : '#f0932e', 6); rr(g, -1.2, -14, 2.6, 4, 1, '#6f8f4a'); }
+      else for (const [x, k] of [[-3, 1], [5, .65]]) { rr(g, x - 1.8 * k, -8 * k, 3.6 * k, 8 * k, 1.5, '#fff3dc'); g.fillStyle = '#d9503f'; g.beginPath(); g.arc(x, -7 * k, 6.5 * k, Math.PI, TAU); g.fill(); dot(x - 2.5 * k, -10 * k, 1.2 * k, '#ffffff'); dot(x + 2 * k, -11 * k, 1.3 * k, '#ffffff'); }
+      return;
+    }
+    if (season === 3) {
+      if (v % 2) { dot(0, 0, 10, '#dbe7ee', 3); dot(0, -6, 7.5, '#ffffff'); dot(0, -16.5, 5.4, '#ffffff'); dot(2, -5, 1, INK); dot(2.2, -8.5, 1, INK);
+        const c = ROOFS[v]; rr(g, -5, -13.6, 10, 2.6, 1.3, c); rr(g, -5, -13, 2.6, 7, 1.2, c); poly(g, '#f0932e', [3.5, -17], [9, -15.8], [3.5, -15.4]); rr(g, -6, -21.5, 12, 2, 1, '#43395c'); rr(g, -3.8, -28, 7.6, 7, 1.2, '#43395c'); }
+      else { dot(0, 0, 10, '#dbe7ee', 3); dot(0, -6, 8, '#4f9484', 6.5); dot(-.5, -10.5, 5.5, '#ffffff', 2.4); for (const [x, y] of [[-5, -5], [0, -3], [4.5, -6]]) dot(x, y, 1.5, '#d9503f'); }
+      return;
+    }
     g.strokeStyle = '#6fb36a'; g.lineWidth = 2; g.beginPath(); g.moveTo(0, 0); g.lineTo(0, -8); g.stroke();
     g.fillStyle = ROOFS[v % 6];
     for (let i = 0; i < 5; i++) { g.beginPath(); g.arc(Math.cos(i * TAU / 5) * 3.600, -10 + Math.sin(i * TAU / 5) * 3.600, 2.900, 0, TAU); g.fill(); }
@@ -156,7 +185,7 @@ const ART = {
     g.fillStyle = '#ffd84f'; g.beginPath(); g.arc(0, -60, 4, 0, TAU); g.fill();
   },
   castle(g, lit) {
-    const T = (x, w, h, c) => { block(g, lit, x, w, h, 10, '#fff3dc', c, 0); if (!lit) poly(g, c, [x - 3, -h], [x + w + 9, -h - 1], [x + w / 2 + 3, -h - 24]); win(g, lit, x + w / 2 - 3, -h + 9, 7, 10); };
+    const T = (x, w, h, c) => { block(g, lit, x, w, h, 10, '#fff3dc', c, 0); if (!lit) { poly(g, c, [x - 3, -h], [x + w + 9, -h - 1], [x + w / 2 + 3, -h - 24]); if (season === 3) poly(g, '#ffffff', [x + w * .2, -h - 10], [x + w * .8 + 6, -h - 10], [x + w / 2 + 3, -h - 24]); } win(g, lit, x + w / 2 - 3, -h + 9, 7, 10); };
     T(-14, 22, 74, '#8b6bb8');
     block(g, lit, -32, 58, 34, 14, '#ffe6d8', '#e0668f');
     T(-42, 17, 50, '#4f8fd0'); T(22, 17, 50, '#4f8fd0');
@@ -166,7 +195,7 @@ const ART = {
     if (!lit) {
       poly(g, '#fff3dc', [-18, 0], [18, 0], [11, -50], [-11, -50]);
       poly(g, '#dccbb8', [18, 0], [11, -50], [4, -50], [8, 0]);
-      poly(g, '#4f8fd0', [-14, -50], [14, -50], [0, -68]);
+      poly(g, '#4f8fd0', [-14, -50], [14, -50], [0, -68]); if (season === 3) poly(g, '#ffffff', [-7, -59], [7, -59], [0, -68]);
     }
     door(g, lit, -2, 11, 15); win(g, lit, -6, -34, 8, 9);
   },
@@ -198,7 +227,7 @@ function sprite(kind, v, lit) {
  * single car with a cab at both ends.
  */
 const TURNS = 48, TILTS = 6, MAX_CAR_SPRITES = 420, CAR_BOX = 64;
-function paintCar(g, T, part, a, lit, f = 1) {
+function paintCar(g, T, part, a, lit, f = 1, bare = false) {
   const l = CAR - 3, w = 20, L = l / 2, B = w / 2;
   const at = (z, fn) => { g.save(); g.translate(0, -z); g.scale(1, f); g.rotate(a); fn(); g.restore(); };
   const box = (x0, x1, half, r, col) => { g.beginPath(); g.roundRect(x0, -half, x1 - x0, half * 2, r); g.fillStyle = col; g.fill(); };
@@ -215,7 +244,7 @@ function paintCar(g, T, part, a, lit, f = 1) {
     at(12, () => { g.fillStyle = '#ffe9a0'; g.beginPath(); g.arc(L - 1, 0, 2.6, 0, TAU); g.fill(); });
     return;
   }
-  const [body, low, roof] = T.steam ? T.coach : [T.body, T.low, T.roof];
+  const [body, low, top] = T.steam ? T.coach : [T.body, T.low, T.roof], roof = season === 3 && !bare ? mix(top, '#ffffff', .75) : top; // snow
   const cab = [part >= 2 && !T.steam, (part === 0 || part === 3) && !T.steam]; // rear end, front end
   const n = T.nose, r = [cab[0] ? 3 + n * .45 : 3, cab[1] ? 3 + n * .45 : 3], corners = [r[0], r[1], r[1], r[0]];
   // e: how much the sloping nose has moved back at this height
@@ -251,7 +280,7 @@ function carSprite(col, part, a, lit, f, glow = false) {
   else c = document.createElement('canvas');
   const k = S * DPR * 1.1, g = c.getContext('2d', { willReadFrequently: glow });
   c.width = c.height = Math.ceil(CAR_BOX * k); g.scale(k, k); g.translate(CAR_BOX / 2, CAR_BOX * .62);
-  paintCar(g, TRAINS[col], part, turn / TURNS * TAU, lit, tilt / TILTS);
+  paintCar(g, TRAINS[col], part, turn / TURNS * TAU, lit, tilt / TILTS, glow);
   if (glow) { // keep only the lit windows and lamps
     const d = g.getImageData(0, 0, c.width, c.height), p = d.data;
     for (let i = 0; i < p.length; i += 4) if (!(p[i] > 240 && p[i + 1] > 200 && p[i + 2] < 190)) p[i + 3] = 0;

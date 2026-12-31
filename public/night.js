@@ -10,7 +10,7 @@ let fall = NIGHTFALL;
 function switchNight() { // now, from a phone
   fall = 2.5; if (festival) { festival = 0; laid = day = 0; } else startFestival();
 }
-function nextSeason() { season = (season + 1) % 4; sprites.clear(); sfx.jingle(); }
+function nextSeason() { keepOldLook(); season = (season + 1) % 4; sprites.clear(); carSprites.clear(); sfx.jingle(); }
 
 /* ---------- lights at night ---------- */
 function shade(c) { ctx.globalCompositeOperation = 'multiply'; ctx.fillStyle = c; ctx.fillRect(0, 0, W, H); ctx.globalCompositeOperation = 'source-over'; }
@@ -86,5 +86,6 @@ function drawLights(list) {
       glow(p.x + Math.cos(a) * (big ? 38 : 32) * k, p.y + (big ? -62 + Math.sin(a) * 38 : -36 + Math.sin(a) * 5) * k, 8 * k, 8 * k, BULBS[i % 6], .7 * night);
     }
   }
+  natureLights();
   ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
 }

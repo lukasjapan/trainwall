@@ -92,6 +92,7 @@ const sfx = (() => {
     }
     // every train that runs is a shaker: tsh-ka tsh-ka
     if (trains) for (let i = 0; i < 8; i++) add(i, t => hiss(t, .045, (i % 2 ? .035 : .018) * Math.min(1, .35 + trains * .12), 'bandpass', 4600, 0, band));
+    if (season === 3 && homes >= 1) for (const i of [0, 2, 4, 6]) add(i, t => { for (const n of [45, 50]) tone(hz(key + n), t, .09, .008, 'sine', 0, band); hiss(t, .06, .02, 'highpass', 9000, 0, band); }); // sleigh bells
     // the tune: a little figure, said twice, then an ending, then a bar of silence
     const four = bar % 4;
     if (!four) tune = { at: pick(TUNES), from: Math.floor(rnd(4, 8)), steps: Array.from({ length: 4 }, () => pick([-2, -1, -1, 1, 1, 2])) };
