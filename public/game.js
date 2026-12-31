@@ -140,13 +140,6 @@ function poly(g, fill, ...p) {
   g.beginPath(); p.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.closePath();
   g.fillStyle = g.strokeStyle = fill; g.lineWidth = 2.5; g.lineJoin = 'round'; g.fill(); g.stroke();
 }
-function face(g, x, y, k = 1) {
-  g.fillStyle = INK;
-  for (const s of [-1, 1]) { g.beginPath(); g.arc(x + s * 6 * k, y, 1.9 * k, 0, TAU); g.fill(); }
-  g.beginPath(); g.arc(x, y + 1.500 * k, 2.800 * k, .2, Math.PI - .2); g.lineWidth = 1.400 * k; g.strokeStyle = INK; g.lineCap = 'round'; g.stroke();
-  g.fillStyle = '#ff8f8f99';
-  for (const s of [-1, 1]) { g.beginPath(); g.ellipse(x + s * 10 * k, y + 4 * k, 2.600 * k, 1.800 * k, 0, 0, TAU); g.fill(); }
-}
 /* A box with a front, a side and either a gable or a flat roof. */
 function block(g, lit, x, w, h, d, wall, roof, gable) {
   const dx = d * .7, dy = -d * .4, r = x + w, a = x + w / 2;
@@ -180,7 +173,7 @@ const ART = {
     rr(g, -3, -14, 6, 14, 2, '#a8744f');
     g.fillStyle = mix(c, '#50406a', .16); g.beginPath(); g.arc(0, -25, 15, 0, TAU); g.fill();
     g.fillStyle = c; g.beginPath(); g.arc(-1.500, -27, 13, 0, TAU); g.fill();
-    if (v % 2) face(g, -1, -26, .7);
+    g.fillStyle = mix(c, '#ffffff', .22); for (const [x, y, q] of [[-7, -32, 3], [0, -35, 2.2], [-3, -25, 2]]) { g.beginPath(); g.arc(x, y, q, 0, TAU); g.fill(); }
   },
   pine(g, lit, v) {
     if (lit) return;
@@ -197,8 +190,7 @@ const ART = {
   },
   house(g, lit, v) {
     block(g, lit, -23, 34, 30, 22, WALLS[v % 6], ROOFS[(v * 5 + 1) % 6], 17);
-    door(g, lit, -6, 10, 13);
-    if (!lit) face(g, -6, -25, .85);
+    door(g, lit, -11, 10, 15); win(g, lit, -3, -14, 9, 8); win(g, lit, -10, -32, 8, 9);
   },
   shop(g, lit, v) {
     const c = ROOFS[v % 6];
@@ -206,7 +198,7 @@ const ART = {
     win(g, lit, -24, -15, 15, 11); door(g, lit, 5, 11, 15);
     if (lit) return;
     for (let i = 0; i < 6; i++) rr(g, -29 + i * 7.400, -22, 7.400, 8, [0, 0, 4, 4], i % 2 ? '#fffaf0' : c);
-    face(g, -7, -28, .7);
+    rr(g, -19, -31, 24, 6, 3, '#fffaf0'); rr(g, -16, -29, 18, 2, 1, mix(c, '#4a2030', .2)); // sign
   },
   station(g, lit, v) {
     if (!lit) { g.fillStyle = '#d9c7b0'; g.beginPath(); g.roundRect(-36, -7, 72, 11, 5); g.fill(); }
@@ -221,19 +213,20 @@ const ART = {
     block(g, lit, -19, 22, 50, 16, '#fff3dc', '#f2705c', 13);
     for (const x of [-39, -28, 9, 18]) for (const y of [-29, -15]) win(g, lit, x, y, 7, 8);
     door(g, lit, -8, 13, 16);
-    if (!lit) face(g, -8, -38, .85);
+    win(g, lit, -14, -32, 13, 8);
+    if (!lit) { g.fillStyle = '#fff'; g.beginPath(); g.arc(-8, -47, 5.5, 0, TAU); g.fill(); g.strokeStyle = INK; g.lineWidth = 1.4; g.stroke(); g.beginPath(); g.moveTo(-8, -50.5); g.lineTo(-8, -47); g.lineTo(-5.5, -46); g.stroke(); }
   },
   hotel(g, lit, v) {
     block(g, lit, -23, 32, 84, 22, WALLS[(v + 1) % 6], ROOFS[(v + 3) % 6]);
-    for (let y = 0; y < 3; y++) for (const x of [-18, -4]) win(g, lit, x, -56 + y * 14, 9, 8);
+    for (let y = -1; y < 3; y++) for (const x of [-18, -4]) win(g, lit, x, -56 + y * 14, 9, 8);
     door(g, lit, -7, 12, 12);
-    if (!lit) face(g, -7, -70, .95);
   },
   tower(g, lit) {
     block(g, lit, -17, 24, 74, 16, '#ffd9cf', '#8b6bb8', 26);
     door(g, lit, -5, 11, 16);
     g.fillStyle = lit ? '#ffe27a' : '#fffaf0'; g.beginPath(); g.arc(-5, -62, 9, 0, TAU); g.fill();
-    if (!lit) { g.strokeStyle = INK; g.lineWidth = 1.800; g.beginPath(); g.moveTo(-5, -68); g.lineTo(-5, -62); g.lineTo(-1, -60); g.stroke(); face(g, -5, -38, .85); }
+    if (!lit) { g.strokeStyle = INK; g.lineWidth = 1.800; g.beginPath(); g.moveTo(-5, -68); g.lineTo(-5, -62); g.lineTo(-1, -60); g.stroke(); }
+    win(g, lit, -9, -44, 8, 12); win(g, lit, -9, -28, 8, 8);
   },
   bakery(g, lit, v) {
     ART.shop(g, lit, v);
@@ -256,16 +249,15 @@ const ART = {
     T(-14, 22, 74, '#8b6bb8');
     block(g, lit, -32, 58, 34, 14, '#ffe6d8', '#e0668f');
     T(-42, 17, 50, '#4f8fd0'); T(22, 17, 50, '#4f8fd0');
-    door(g, lit, -3, 15, 18); if (!lit) face(g, -3, -25, .85);
+    door(g, lit, -3, 15, 18); for (const x of [-22, 11]) win(g, lit, x, -25, 6, 11);
   },
   windmill(g, lit) {
     if (!lit) {
       poly(g, '#fff3dc', [-18, 0], [18, 0], [11, -50], [-11, -50]);
       poly(g, '#dccbb8', [18, 0], [11, -50], [4, -50], [8, 0]);
       poly(g, '#4f8fd0', [-14, -50], [14, -50], [0, -68]);
-      face(g, -3, -30, .9);
     }
-    door(g, lit, -2, 11, 15);
+    door(g, lit, -2, 11, 15); win(g, lit, -6, -34, 8, 9);
   },
   ferris(g, lit) {
     if (lit) return;
@@ -478,13 +470,13 @@ function fitTrain(t) { t.train.n = clamp(Math.floor(trackLen(t) * .42 / CAR), 1,
 function tap(p) {
   if (festival) { firework(p.x, p.y); return; }
   for (const t of tracks) if (t.train) for (const c of cars(t)) if (dist(p, c) < 30) {
-    t.train.hop = now; t.train.boost = 2.5; sfx.toot(t.train.col); hearts(c.x, c.y - 20); return;
+    t.train.hop = now; t.train.boost = 2.5; sfx.toot(t.train.col); twinkle(c.x, c.y - 20); return;
   }
-  if (duck && dist(p, duck.p || p) < 34 && duck.p) { duck.hop = now; sfx.quack(); hearts(duck.p.x, duck.p.y - 14); return; }
+  if (duck && dist(p, duck.p || p) < 34 && duck.p) { duck.hop = now; sfx.quack(); twinkle(duck.p.x, duck.p.y - 14); return; }
   const hit = items.filter(i => !i.gone && Math.abs(i.x - p.x) < KIND[i.kind].r + 6 && p.y < i.y + 10 && p.y > i.y - KIND[i.kind].h - 6).sort((a, b) => b.y - a.y)[0];
-  if (hit) { hit.wob = now; hit.boost = now; hearts(hit.x, hit.y - KIND[hit.kind].h); sfx.boing(); return; }
+  if (hit) { hit.wob = now; hit.boost = now; twinkle(hit.x, hit.y - KIND[hit.kind].h); sfx.boing(); return; }
   const hill = hills.find(h => inHill(h, p));
-  if (hill) { hill.wob = now; hearts(hill.x, hill.y - HILL.h); sfx.boing(); return; }
+  if (hill) { hill.wob = now; twinkle(hill.x, hill.y - HILL.h); sfx.boing(); return; }
   const kind = pick(['tree', 'pine', 'flower', 'flower']);
   if (free(kind, p.x, p.y + 6)) addItem(kind, p.x, p.y + 6);
 }
@@ -494,7 +486,7 @@ const SPARK = ['#ffd84f', '#ff9db0', '#ffffff', '#8fd8f0', '#b9a2ee'];
 function puff(x, y, n, cols = SPARK) {
   for (let i = 0; i < n && parts.length < 700; i++) { const a = rnd(TAU), v = rnd(15, 75); parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 25, g: 60, life: rnd(.5, 1), t: 0, r: rnd(2, 5), c: pick(cols), k: 'star' }); }
 }
-function hearts(x, y) { for (let i = 0; i < 4; i++) parts.push({ x: x + rnd(-12, 12), y, vx: rnd(-14, 14), vy: rnd(-60, -35), g: 0, life: 1.1, t: 0, r: rnd(5, 8), c: '#ff6f8b', k: 'heart' }); }
+const twinkle = (x, y) => puff(x, y, 9);
 function firework(x, y) {
   const c = [pick(SPARK), pick(SPARK)], n = 46, v = rnd(110, 180);
   for (let i = 0; i < n && parts.length < 900; i++) { const a = i / n * TAU, k = i % 2 ? v : v * .6; parts.push({ x, y, vx: Math.cos(a) * k, vy: Math.sin(a) * k, g: 45, drag: 1.7, life: rnd(1.1, 1.7), t: 0, r: rnd(3, 5), c: c[i % 2], k: 'glow' }); }
@@ -626,12 +618,15 @@ function drawHill(h) {
   ctx.save(); ctx.clip(); shape(0, .92, -10); ctx.fillStyle = col; ctx.fill(); ctx.restore();
   shape(74); ctx.fillStyle = '#ffffff'; ctx.fill();
   for (const x of [-17, 0, 17]) { ctx.beginPath(); ctx.arc(x, -75, 9, 0, TAU); ctx.fill(); }
-  ctx.save(); ctx.translate(-2, -48); face(ctx, 0, 0, 1.7); ctx.restore();
+  for (const [x, y] of [[-42, -26], [-30, -36], [-10, -22], [6, -30], [24, -20], [-26, -14], [38, -34]]) { // woods on the slope
+    ctx.fillStyle = mix(SEASONS[season].pine, '#ffffff', season === 3 ? .3 : .08); ctx.beginPath(); ctx.moveTo(x - 7, y); ctx.lineTo(x, y - 17); ctx.lineTo(x + 7, y); ctx.closePath(); ctx.fill();
+  }
   ctx.restore();
   for (const t of tracks) for (let i = t.loop ? 0 : 1; i < t.pts.length; i++) {
     const p = t.pts[i], q = t.pts[i ? i - 1 : t.pts.length - 1];
     if (inHill(h, p) === inHill(h, q)) continue;
-    const m = inHill(h, p) ? p : q, x = m.x + (h.x - m.x) * .06, y = Math.min(h.y, m.y + 9);
+    const m = inHill(h, p) ? p : q; if (h.y - m.y > 68) continue; // passes behind the summit
+    const x = m.x + (h.x - m.x) * .06, y = Math.min(h.y, m.y + 9);
     for (const [g, c] of [[5, '#fff3dc'], [0, '#43395c']]) { ctx.fillStyle = c; ctx.beginPath(); ctx.roundRect(x - 16 - g, y - 33 - g, 32 + 2 * g, 33 + g, [16 + g, 16 + g, 3, 3]); ctx.fill(); }
   }
 }
@@ -744,9 +739,9 @@ function drawDuck() {
   const i = Math.floor(duck.s), a = river[i], b = river[(i + 1) % river.length], f = duck.s - i;
   if (dist(a, b) > 200) { duck.p = null; return; }
   const h = now - duck.hop, p = duck.p = { x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f + Math.sin(now * 2) * 1.5 };
-  const face = b.x >= a.x ? 1 : -1, up = h < .5 ? Math.sin(h / .5 * Math.PI) * 18 : 0;
+  const way = b.x >= a.x ? 1 : -1, up = h < .5 ? Math.sin(h / .5 * Math.PI) * 18 : 0;
   ctx.strokeStyle = '#ffffffaa'; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(p.x, p.y + 6, 17 + Math.sin(now * 3) * 2, 6, 0, 0, TAU); ctx.stroke();
-  ctx.save(); ctx.translate(p.x, p.y - up); ctx.scale(face, 1);
+  ctx.save(); ctx.translate(p.x, p.y - up); ctx.scale(way, 1);
   ctx.fillStyle = '#ffd84f'; ctx.beginPath(); ctx.ellipse(-1, 0, 13, 8, 0, 0, TAU); ctx.fill();
   ctx.beginPath(); ctx.arc(8, -10, 7.5, 0, TAU); ctx.fill();
   ctx.fillStyle = '#f0932e'; ctx.beginPath(); ctx.ellipse(16, -9, 4.5, 2.5, 0, 0, TAU); ctx.fill();
@@ -759,7 +754,6 @@ function drawPart(p) {
   ctx.fillStyle = p.c; ctx.globalAlpha = p.k === 'smoke' ? f * .7 : p.k === 'fall' ? .85 : Math.min(1, f * 2);
   ctx.beginPath();
   if (p.k === 'star') { const q = r * (.5 + f), a = p.t * 4; for (let i = 0; i < 8; i++) { const d = i % 2 ? q * .45 : q * 1.3; ctx.lineTo(p.x + Math.cos(a + i * TAU / 8) * d, p.y + Math.sin(a + i * TAU / 8) * d); } }
-  else if (p.k === 'heart') { ctx.moveTo(p.x, p.y + r); ctx.bezierCurveTo(p.x - r * 1.8, p.y - r * .4, p.x - r * .7, p.y - r * 1.4, p.x, p.y - r * .4); ctx.bezierCurveTo(p.x + r * .7, p.y - r * 1.4, p.x + r * 1.8, p.y - r * .4, p.x, p.y + r); }
   else if (p.k === 'smoke') ctx.arc(p.x, p.y, r * (1.8 - f), 0, TAU);
   else if (p.k === 'fall') ctx.ellipse(p.x, p.y, r, season === 3 ? r : r * .6, p.t, 0, TAU);
   else ctx.arc(p.x, p.y, r * f, 0, TAU);
@@ -782,7 +776,6 @@ function drawSun() { // the ring fills up towards the night festival
   ctx.strokeStyle = '#fffaf099'; ctx.beginPath(); ctx.arc(x, y, 20, 0, TAU); ctx.stroke();
   if (f > 0) { ctx.strokeStyle = '#f0932e'; ctx.beginPath(); ctx.arc(x, y, 20, -TAU / 4, -TAU / 4 + TAU * f); ctx.stroke(); }
   ctx.fillStyle = night > .5 ? '#fff3b0' : '#ffd84f'; ctx.beginPath(); ctx.arc(x, y, 14, 0, TAU); ctx.fill();
-  face(ctx, x, y - 2, .8);
 }
 function render() {
   ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(ground, 0, 0);
