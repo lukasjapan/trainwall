@@ -206,13 +206,14 @@ const ART = {
     rr(g, -34, -5, 68, 8, 4, '#d9c7b0');
   },
 };
-const SPR = { w: 130, up: 126, down: 12 };
+// The picture of an item is only as big as the item: empty edges cost as much battery as painted ones
+const boxOf = kind => ({ w: 2 * KIND[kind].r + 18, up: Math.max(30, KIND[kind].h + 6), down: 10 });
 function sprite(kind, v, lit) {
-  const key = kind + v + (lit ? 'L' : '');
+  const key = season + kind + v + (lit ? 'L' : '');
   let c = sprites.get(key);
   if (!c) {
     c = document.createElement('canvas');
-    const k = S * DPR * 1.15, g = c.getContext('2d');
+    const k = S * DPR * 1.15, g = c.getContext('2d'), SPR = boxOf(kind);
     c.width = Math.ceil(SPR.w * k); c.height = Math.ceil((SPR.up + SPR.down) * k);
     g.scale(k, k); g.translate(SPR.w / 2, SPR.up);
     ART[kind](g, lit, v);
@@ -270,21 +271,23 @@ function paintCar(g, T, part, a, lit, f = 1, bare = false) {
   if (cab[1] && Math.sin(a) > -.35) lamps(L - e - .4, '#fff2a8');   // only when that end faces us
   if (cab[0] && Math.sin(a) < .35) lamps(-L + e + .4, '#ff4b3e');
 }
+const scratch = document.createElement('canvas'), scr = scratch.getContext('2d', { willReadFrequently: true });
 const carSprites = new Map(); // oldest first, so the cache can be trimmed
 function carSprite(col, part, a, lit, f, glow = false) {
   const turn = ((Math.round(a / TAU * TURNS) % TURNS) + TURNS) % TURNS, tilt = Math.max(1, Math.round(f * TILTS));
-  const key = `${col},${part},${turn},${tilt},${lit},${glow}`;
+  const key = `${col},${part},${turn},${tilt},${lit},${glow},${season === 3}`;
   let c = carSprites.get(key);
   if (c) { carSprites.delete(key); carSprites.set(key, c); return c; }
   if (carSprites.size >= MAX_CAR_SPRITES) { const old = carSprites.keys().next().value; c = carSprites.get(old); carSprites.delete(old); }
   else c = document.createElement('canvas');
-  const k = S * DPR * 1.1, g = c.getContext('2d', { willReadFrequently: glow });
-  c.width = c.height = Math.ceil(CAR_BOX * k); g.scale(k, k); g.translate(CAR_BOX / 2, CAR_BOX * .62);
+  const k = S * DPR * 1.1, out = c.getContext('2d'), g = glow ? scr : out;
+  c.width = c.height = Math.ceil(CAR_BOX * k); if (glow) scratch.width = scratch.height = c.width;
+  g.scale(k, k); g.translate(CAR_BOX / 2, CAR_BOX * .62);
   paintCar(g, TRAINS[col], part, turn / TURNS * TAU, lit, tilt / TILTS, glow);
   if (glow) { // keep only the lit windows and lamps
     const d = g.getImageData(0, 0, c.width, c.height), p = d.data;
     for (let i = 0; i < p.length; i += 4) if (!(p[i] > 240 && p[i + 1] > 200 && p[i + 2] < 190)) p[i + 3] = 0;
-    g.putImageData(d, 0, 0);
+    g.putImageData(d, 0, 0); out.drawImage(scratch, 0, 0);
   }
   carSprites.set(key, c);
   return c;

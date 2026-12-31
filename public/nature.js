@@ -37,6 +37,7 @@ function addWood(y, plant) {
 /* ---------- who is on the water ---------- */
 function newCrew(l) {
   const one = (kind, i, n, v) => ({ kind, t: i / n * TAU + rnd(.6), way: 1, r: .52, v, face: 1, hop: -9, no: i, born: now });
+  if (l.crew.length) l.was = l.crew;
   l.of = season;
   if (season === SPRING) { const t = rnd(TAU); l.crew = [0, 1, 2, 3].map(i => ({ ...one('duck', 0, 1, 11), t: t - i * .2, small: i > 0 })); }
   if (season === SUMMER) l.crew = [0, 1].map(i => ({ ...one('sail', i, 2, 17), paint: pick(ROOFS) }));
@@ -130,7 +131,7 @@ function drawLake(l, L) {
 function listNature(list) {
   for (const l of lakes) {
     if (cam - l.y > EDGE() + l.ry) continue;
-    for (const c of l.crew) if (cam - c.y < EDGE()) list.push({ y: c.y, f: () => drawCrew(c) });
+    for (const c of l.of === season ? l.crew : l.was || []) if (cam - c.y < EDGE()) list.push({ y: c.y, f: () => drawCrew(c) });
     if (season === SUMMER) l.shades.forEach((a, i) => { const b = bulge(l, a), x = l.x + Math.cos(a) * (l.rx * b + 8), y = l.y + Math.sin(a) * (l.ry * b + 8); if (cam - y < EDGE() && !tracks.some(t => t.pts.some(p => Math.abs(p.x - x) < 26 && Math.abs(p.y - y) < 26))) list.push({ y, f: () => drawShade(x, y, ROOFS[(i * 2 + Math.floor(l.a * 3)) % 6]) }); });
   }
 }
@@ -200,10 +201,19 @@ function natureLights() {
 }
 
 /* The old season melts into the new one */
-let oldLook = null, oldAt = 0;
-function keepOldLook() { oldLook = oldLook || document.createElement('canvas'); oldLook.width = canvas.width; oldLook.height = canvas.height; oldLook.getContext('2d').drawImage(canvas, 0, 0); oldAt = now; }
-function drawOldLook() {
-  const a = 1 - (now - oldAt) / 1.6; if (!oldLook || !oldLook.width) return;
-  if (a <= 0 || oldLook.width !== canvas.width || oldLook.height !== canvas.height) { oldLook.width = 0; return; }
+let fadeFrom = -1, fadeAt = 0;
+const oldLook = document.createElement('canvas');
+function drawScene() { // while the season changes, the same moment is painted in both seasons, so everything lines up
+  const a = 1 - (now - fadeAt) / 1.4;
+  if (a <= 0 && fadeFrom >= 0) { // done: the pictures of the other seasons can go
+    fadeFrom = -1; oldLook.width = oldLook.height = 0;
+    for (const k of sprites.keys()) if (k[0] !== String(season)) sprites.delete(k);
+    for (const l of lakes) l.was = null;
+  }
+  if (fadeFrom < 0) { drawWorld(); return; }
+  const next = season; season = fadeFrom; drawWorld(); season = next;
+  if (oldLook.width !== canvas.width || oldLook.height !== canvas.height) { oldLook.width = canvas.width; oldLook.height = canvas.height; }
+  oldLook.getContext('2d').drawImage(canvas, 0, 0);
+  drawWorld();
   ctx.globalAlpha = a; ctx.drawImage(oldLook, 0, 0, W, H); ctx.globalAlpha = 1;
 }

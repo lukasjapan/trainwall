@@ -10,7 +10,7 @@ let fall = NIGHTFALL;
 function switchNight() { // now, from a phone
   fall = 2.5; if (festival) { festival = 0; laid = day = 0; } else startFestival();
 }
-function nextSeason() { keepOldLook(); season = (season + 1) % 4; sprites.clear(); carSprites.clear(); sfx.jingle(); }
+function nextSeason() { fadeFrom = season; fadeAt = now; season = (season + 1) % 4; sfx.jingle(); }
 
 /* ---------- lights at night ---------- */
 function shade(c) { ctx.globalCompositeOperation = 'multiply'; ctx.fillStyle = c; ctx.fillRect(0, 0, W, H); ctx.globalCompositeOperation = 'source-over'; }
@@ -54,7 +54,7 @@ function drawLights(list) {
   for (const { item, hill, t, c } of list) {
     if (item) {
       const p = proj(item.x, item.y), k = p.k; if (p.d > edge || item.gone || item.from || now - item.born < .5 || p.x < -90 || p.x > W + 90) continue;
-      const box = [p.x - SPR.w / 2 * k, p.y - SPR.up * k, SPR.w * k, (SPR.up + SPR.down) * k];
+      const SPR = boxOf(item.kind), box = [p.x - SPR.w / 2 * k, p.y - SPR.up * k, SPR.w * k, (SPR.up + SPR.down) * k];
       put(sprite(item.kind, item.v, false), ...box, 'destination-out');
       if (KIND[item.kind].r > 15) { put(sprite(item.kind, item.v, true), ...box, 'source-over'); halos.push({ p, item }); }
     } else if (hill) {

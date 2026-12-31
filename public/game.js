@@ -11,6 +11,7 @@
  * Units: the screen always covers 1,000,000 square units, whatever its shape,
  * so the town holds about as much on a phone as on a projector.
  */
+const MAX_PIXELS = 2.4e6;
 const canvas = document.getElementById('c');
 const ctx = canvas.getContext('2d');
 const STEP = 8;             // distance between track points
@@ -107,7 +108,7 @@ function dropLand() {
 function resize() {
   const w = innerWidth, h = innerHeight, oldW = W, oldH = H;
   if (!w || !h) return;
-  DPR = Math.min(devicePixelRatio || 1, 2);
+  DPR = Math.min(devicePixelRatio || 1, 2, Math.max(1, Math.sqrt(MAX_PIXELS / (w * h)))); // big screens do not need every pixel
   canvas.width = Math.round(w * DPR); canvas.height = Math.round(h * DPR);
   S = Math.sqrt(w * h) / 1000; W = w / S; H = h / S; HZ = H - clamp(H * .13, 90, 150);
   sprites.clear(); carSprites.clear();
@@ -560,7 +561,7 @@ function drawItem(it) {
   }
   if (k <= 0) return;
   const p = proj(x, y); if (p.x < -90 || p.x > W + 90) return;
-  const w = now - it.wob, sq = w < .9 ? Math.sin(w * 22) * .16 * (1 - w / .9) : 0, kd = KIND[it.kind];
+  const SPR = boxOf(it.kind), w = now - it.wob, sq = w < .9 ? Math.sin(w * 22) * .16 * (1 - w / .9) : 0, kd = KIND[it.kind];
   ctx.fillStyle = '#5a4a7022'; ctx.beginPath(); ctx.ellipse(p.x + 4 * p.k, p.y, kd.r * k * p.k, kd.r * .32 * k * p.k, 0, 0, TAU); ctx.fill();
   k *= p.k;
   ctx.save(); ctx.translate(p.x, p.y - up * p.k); ctx.scale(k * (1 + sq), k * (1 - sq));
@@ -632,15 +633,10 @@ function drawHint() { // a hand shows what to do until someone joins in
   const hand = (g, c) => { ctx.fillStyle = c; ctx.beginPath(); ctx.roundRect(-8 - g, -6 - g, 16 + 2 * g, 48 + 2 * g, 8 + g); ctx.roundRect(-14 - g, 26 - g, 46 + 2 * g, 36 + 2 * g, 15 + g); ctx.fill(); };
   hand(4, '#6b4a3a'); hand(0, '#fffaf0'); ctx.restore(); ctx.globalAlpha = 1;
 }
-function drawSun() { // the ring fills up towards the night festival
-  const x = W / 2, y = 34, f = dayDone();
-  ctx.lineWidth = 6; ctx.lineCap = 'round';
-  ctx.strokeStyle = '#fffaf099'; ctx.beginPath(); ctx.arc(x, y, 20, 0, TAU); ctx.stroke();
-  if (f > 0) { ctx.strokeStyle = '#f0932e'; ctx.beginPath(); ctx.arc(x, y, 20, -TAU / 4, -TAU / 4 + TAU * f); ctx.stroke(); }
-  ctx.fillStyle = night > .5 ? '#fff3b0' : '#ffd84f'; ctx.beginPath(); ctx.arc(x, y, 14, 0, TAU); ctx.fill();
+function drawSun() {
+  ctx.fillStyle = night > .5 ? '#fff3b0' : '#ffd84f'; ctx.beginPath(); ctx.arc(W / 2, 34, 17, 0, TAU); ctx.fill();
 }
-function render() {
-  ctx.setTransform(S * DPR, 0, 0, S * DPR, 0, 0);
+function drawWorld() {
   const list = [], edge = cam - EDGE();
   for (const i of items) list.push({ y: i.y, item: i, f: () => drawItem(i) });
   for (const p of folk) list.push({ y: p.y, f: () => drawFolk(p) });
@@ -664,15 +660,22 @@ function render() {
   if (dusk > 0) shade(mix('#ffffff', '#ffc0a0', dusk));
   if (night > 0) { shade(mix('#ffffff', '#6066b0', night)); drawLights(list); drawAirLights(); }
   parts.forEach(drawPart);
+}
+function render() {
+  ctx.setTransform(S * DPR, 0, 0, S * DPR, 0, 0);
+  drawScene();
   for (const s of strokes.values()) {
     const g = ctx.createRadialGradient(s.at.x, s.at.y, 2, s.at.x, s.at.y, 34);
     g.addColorStop(0, '#fff6c0'); g.addColorStop(1, '#fff6c000'); ctx.fillStyle = g; ctx.fillRect(s.at.x - 34, s.at.y - 34, 68, 68);
   }
-  drawOldLook(); drawSun(); drawHint(); drawCursors();
+  drawSun(); drawHint(); drawCursors();
 }
 function frame(ms) {
+  loop = requestAnimationFrame(frame);
+  // 30 pictures a second save a lot of battery; 60 only while a finger draws
+  if (ms - last * 1000 < 1000 / (strokes.size ? 60 : 30) - 4) return;
   const t = ms / 1000, dt = Math.min(.05, t - last || 0); last = t; now += dt;
-  update(dt); render(); loop = requestAnimationFrame(frame);
+  update(dt); render();
 }
 let loop = 0;
 function runGame(on) { cancelAnimationFrame(loop); loop = 0; if (on) loop = requestAnimationFrame(frame); else for (const k of [...strokes.keys()]) endStroke(k); }
@@ -712,10 +715,9 @@ function holdButton(b, act) { // press and hold, so little hands do not wipe the
   b.addEventListener('keydown', e => { if (!e.repeat && (e.key === 'Enter' || e.key === ' ')) go(); });
   b.addEventListener('contextmenu', e => e.preventDefault());
 }
-holdButton($('reset'), newLand);
 $('season').onclick = () => { nextSeason(); showButtons(); };
 $('sky').onclick = () => { switchNight(); showButtons(); };
-function showButtons() { document.body.dataset.season = season; $('sky').classList.toggle('night', !!festival); }
+function showButtons() { document.body.dataset.season = season; $('sky').classList.toggle('night', !!festival); $('sky').style.setProperty('--day', Math.round(dayDone() * 100) + '%'); } // the ring fills up towards the night festival
 showButtons(); setInterval(showButtons, 500);
 let lock;
 async function stayAwake() {
