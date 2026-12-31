@@ -14,7 +14,8 @@ Museum in Ebina. All graphics, sounds and code here are our own.
 - Mountains get tunnels and the river gets bridges.
 - Houses, shops, a school, a castle and more appear as you build. They hop aside for new track.
 - The ring around the sun fills up as you draw: evening, then a night with fireworks, then the next season. A day lasts at least 100 seconds and a night about a minute (`DAY_TIME`, `FEST_TIME` and friends at the top of `night.js`).
-- Tap trains, houses, mountains and the duck. Tap the grass to plant something.
+- People walk, cycle and ride kick scooters between the houses, and wait for passing trains (`folk.js`). Aeroplanes and helicopters fly over (`air.js`).
+- Tap trains, people, aircraft, houses, mountains and the duck. Tap the grass to plant something.
 - Hold the top-left button for one second to start a new land.
 
 ## Code

@@ -300,8 +300,8 @@ const sfx = (() => {
     quack() { if (ok('quack', .15)) for (const d of [0, .17]) tone(520, .13, .09, 'sawtooth', d, 300); },
     boom() { // a soft thud far away, then a crackle that dies down
       if (!ok('boom', .12)) return;
-      const far = rnd(.6, 1); hiss(1.1, 1.8 * far, 'lowpass', rnd(260, 380), 0, 60);
-      for (let i = 0; i < 16; i++) { const at = .18 + Math.random() ** 1.6 * 1.1; hiss(rnd(.02, .05), .24 * far * (1.35 - at), 'bandpass', rnd(1800, 4200), at); }
+      const far = rnd(.6, 1); hiss(.9, .8 * far, 'lowpass', rnd(200, 290), 0, 60);
+      for (let i = 0; i < 9; i++) { const at = .18 + Math.random() ** 1.6 * 1.1; hiss(rnd(.02, .05), .07 * far * (1.35 - at), 'bandpass', rnd(1500, 2800), at); }
     },
     jingle() { if (ok('jingle', 1)) [0, 4, 7, 12, 9, 12, 16, 19].forEach((n, i) => { tone(hz(n), .6, .16, 'triangle', i * .15); tone(hz(n - 12), .5, .08, 'sine', i * .15); }); },
   };

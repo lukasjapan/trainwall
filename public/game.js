@@ -349,8 +349,8 @@ function sparks(p, n, cols = SPARK) {
   for (let i = 0; i < n && parts.length < 700; i++) { const a = rnd(TAU), v = rnd(15, 75) * k; parts.push({ x: p.x, y: p.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 25 * k, g: 60, life: rnd(.5, 1), t: 0, r: rnd(2, 5) * k, c: pick(cols), k: 'star' }); }
 }
 function firework(x, y) {
-  const c = [pick(SPARK), pick(SPARK)], n = 46, v = rnd(110, 180);
-  for (let i = 0; i < n && parts.length < 900; i++) { const a = i / n * TAU, k = i % 2 ? v : v * .6; parts.push({ x, y, vx: Math.cos(a) * k, vy: Math.sin(a) * k, g: 45, drag: 1.7, life: rnd(1.1, 1.7), t: 0, r: rnd(3, 5), c: c[i % 2], k: 'glow' }); }
+  const c = [pick(SPARK), pick(SPARK)], n = 32, v = rnd(75, 125);
+  for (let i = 0; i < n && parts.length < 900; i++) { const a = i / n * TAU, k = i % 2 ? v : v * .6; parts.push({ x, y, vx: Math.cos(a) * k, vy: Math.sin(a) * k, g: 45, drag: 1.7, life: rnd(1.1, 1.7), t: 0, r: rnd(1.8, 3), c: c[i % 2], k: 'glow' }); }
   sfx.boom();
 }
 
@@ -366,7 +366,7 @@ function stepFestival(dt) {
   const before = festival;
   festival = Math.max(0, festival - dt);
   night = Math.min(1, night + dt / fall); if (night === 1) fall = NIGHTFALL;
-  if (festival > 3 && festival < FEST_TIME - NIGHTFALL && Math.floor(before / 1.6) !== Math.floor(festival / 1.6)) firework(rnd(.1, .9) * W, rnd(.08, .4) * H);
+  if (festival > 3 && festival < FEST_TIME - NIGHTFALL && Math.floor(before / 2.4) !== Math.floor(festival / 2.4)) firework(rnd(.1, .9) * W, rnd(.08, .4) * H);
   if (!festival) { nextSeason(); laid = day = 0; }
 }
 
@@ -601,7 +601,7 @@ function drawDuck(r) {
 }
 function drawPart(p) {
   const f = clamp(1 - p.t / p.life, 0, 1), r = p.r;
-  ctx.fillStyle = p.c; ctx.globalAlpha = p.k === 'smoke' ? f * .7 : p.k === 'fall' ? .85 : Math.min(1, f * 2);
+  ctx.fillStyle = p.c; ctx.globalAlpha = p.k === 'smoke' ? f * .7 : p.k === 'fall' ? .85 : p.k === 'glow' ? f * .8 : Math.min(1, f * 2);
   ctx.beginPath();
   if (p.k === 'star') { const q = r * (.5 + f), a = p.t * 4; for (let i = 0; i < 8; i++) { const d = i % 2 ? q * .45 : q * 1.3; ctx.lineTo(p.x + Math.cos(a + i * TAU / 8) * d, p.y + Math.sin(a + i * TAU / 8) * d); } }
   else if (p.k === 'smoke') ctx.arc(p.x, p.y, r * (1.8 - f), 0, TAU);
