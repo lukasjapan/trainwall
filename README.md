@@ -8,6 +8,7 @@ Museum in Ebina. All graphics, sounds and code here are our own.
 
 ## How it plays
 
+- The land rolls away from you all the time: it slows down and shrinks towards the top, then sinks behind the horizon. New land comes in at the bottom.
 - Drag anywhere to lay track. A train follows your finger. Several fingers or people can draw at once.
 - Join two track ends to make a longer railway, or bring the ends together for a loop.
 - Mountains get tunnels and the river gets bridges.
@@ -18,4 +19,4 @@ Museum in Ebina. All graphics, sounds and code here are our own.
 
 ## Code
 
-Plain HTML and canvas in `public/`, with no dependencies. To run it, open `public/index.html`.
+Plain HTML and canvas in `public/`, with no dependencies. `art.js` is how things look and sound, `game.js` is the world and the rules. To run it, open `public/index.html`.

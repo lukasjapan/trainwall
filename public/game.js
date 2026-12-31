@@ -1,284 +1,129 @@
 'use strict';
 /*
- * trainwall: drag anywhere to lay railway track. A town pops up beside it and
- * a train starts running once you let go. Any number of fingers at once.
+ * trainwall: drag anywhere to lay railway track. A train follows your finger and
+ * a town pops up beside it. Any number of fingers at once.
  *
- * World units: the screen always covers 1,000,000 square units, whatever its
- * shape, so the town holds about as much on a phone as on a projector.
+ * The land is endless and rolls away from the viewer like a huge drum: new land
+ * comes in at the bottom, moves up, slows down and shrinks, then sinks behind
+ * the horizon. World positions are flat (x, y); proj() bends them on to the
+ * drum and unproj() turns a touch back into a place on the land.
+ *
+ * Units: the screen always covers 1,000,000 square units, whatever its shape,
+ * so the town holds about as much on a phone as on a projector.
  */
 const canvas = document.getElementById('c');
 const ctx = canvas.getContext('2d');
-const TAU = Math.PI * 2;
 const STEP = 8;             // distance between track points
-const CAR = 38;             // length of one train car including the gap
 const MIN_TRACK = 90;       // anything shorter counts as a tap
-const MAX_TRACK_TOTAL = 7000;
-const MAX_TRACKS = 9;
-const MAX_ITEMS = 170;
+const MAX_TRACK_TOTAL = 9000;
+const MAX_TRACKS = 12;
+const MAX_ITEMS = 260;
+const ROLL = .021;          // screen heights the land rolls per second
 const FEST_LENGTH = 3600;   // track to lay before the night festival
 const FEST_TIME = 17;
 
-const rnd = (a = 1, b) => b === undefined ? Math.random() * a : a + Math.random() * (b - a);
-const pick = a => a[Math.floor(Math.random() * a.length)];
-const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
-const pop = t => t <= 0 ? 0 : t >= 1 ? 1 : 1 + 2.7 * (t - 1) ** 3 + 1.7 * (t - 1) ** 2; // overshoots, then settles
-function mix(a, b, k) {
-  const p = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16));
-  const A = p(a), B = p(b);
-  return '#' + A.map((v, i) => Math.round(v + (B[i] - v) * k).toString(16).padStart(2, '0')).join('');
-}
-
-/* ---------- look ---------- */
-const SEASONS = [
-  { grass: '#d3ebb4', dots: '#bfdf9b', leaf: ['#f7a8bd', '#8ccb7a', '#fbc4cf'], pine: '#5fb08a', fall: ['#f7a8bd', '#fbd0da'] },
-  { grass: '#bfe6a0', dots: '#a5d784', leaf: ['#5dbb6b', '#7ccc5f', '#46a878'], pine: '#3d9a78', fall: null },
-  { grass: '#efdca4', dots: '#e4ca85', leaf: ['#ee8a45', '#e5b23c', '#d9604a'], pine: '#7a9a5c', fall: ['#ee8a45', '#e5b23c', '#d9604a'] },
-  { grass: '#edf3f6', dots: '#dbe7ee', leaf: ['#c9dfe6', '#dcebf0', '#b9d5df'], pine: '#7fb3ae', fall: ['#ffffff'] },
-];
-const WALLS = ['#fff3dc', '#ffd9cf', '#d5ecf2', '#ffe9a8', '#e6dcf5', '#d9f0d2'];
-const ROOFS = ['#f2705c', '#2f9c95', '#f0a63a', '#8b6bb8', '#4f8fd0', '#e0668f'];
-/* nose: how far the front slopes back. steam: a locomotive pulling coaches. */
-const TRAINS = [
-  { body: '#e2583e', low: '#f4f1ea', roof: '#d9d5cc', nose: 11 },  // red express
-  { body: '#e9edf0', low: '#2f7fd0', roof: '#c3ccd4', nose: 3 },   // silver and blue commuter
-  { body: '#2f3b45', low: '#2f3b45', roof: '#4a5661', nose: 0, steam: true, coach: ['#8c4a36', '#e8c98a', '#6d5a50'] },
-  { body: '#fbfcfd', low: '#3b62b5', roof: '#e3e9ef', nose: 16 },  // bullet train
-  { body: '#f5b92e', low: '#f7f3e6', roof: '#cfc9b8', nose: 3 },   // yellow local
-  { body: '#37996f', low: '#f3ead0', roof: '#c9cbb9', nose: 7 },   // green tram-train
-];
-const INK = '#4a3328';
-
-/* r: footprint, h: height, used to keep things from hiding the track */
-const KIND = {
-  tree: { r: 14, h: 40 }, pine: { r: 13, h: 44 }, flower: { r: 7, h: 12 },
-  house: { r: 25, h: 56 }, shop: { r: 28, h: 50 }, station: { r: 30, h: 46 },
-  school: { r: 42, h: 74 }, hotel: { r: 25, h: 100 }, tower: { r: 20, h: 108 },
-  bakery: { r: 28, h: 58 }, carousel: { r: 32, h: 62 }, castle: { r: 42, h: 104 },
-  windmill: { r: 24, h: 84 }, ferris: { r: 40, h: 112 },
-};
-
 /* ---------- state ---------- */
-let W = 1000, H = 1000, S = 1, DPR = 1;
-let season = 0, now = 0, last = 0, night = 0, festival = 0, laid = 0, idle = 0;
-let tracks = [], items = [], parts = [], river = [], hills = [], riverShape, duck, ground, growIn = 2, trainNo = 0;
+let W = 1000, H = 1000, HZ = 880; // HZ: height of the horizon above the bottom edge, also the drum's radius
+let last = 0, night = 0, festival = 0, laid = 0, idle = 0, cam = 0, landY = 0, nextRiver = 0, nextHill = 0;
+let tracks = [], items = [], parts = [], rivers = [], hills = [], decor = [], growIn = 2, trainNo = 0;
 const strokes = new Map();
-const sprites = new Map();
 
-function newRiver() {
-  const f = Math.random() < .5;
-  riverShape = [[-.05, .80], [.18, .66], [.38, .74], [.58, .86], [.80, .72], [1.05, .80]]
-    .map(([x, y]) => [f ? 1 - x : x, y + rnd(-.04, .04)]);
+/* ---------- the rolling land ---------- */
+const BOW = .035, SHRINK = .75;     // how round the horizon is, how much smaller things get up there
+const EDGE = () => HZ * Math.PI / 2; // distance along the ground to the horizon
+const shrink = th => 1 / (1 + SHRINK * (1 - Math.cos(th)));
+/* cam is the world y at the bottom edge; d is the distance along the ground from there. */
+function proj(x, y) {
+  const d = cam - y, th = Math.max(0, d / HZ), k = shrink(th), sx = W / 2 + (x - W / 2) * k, q = (sx - W / 2) / (W / 2);
+  return { x: sx, y: H - (d < 0 ? d : HZ * Math.sin(th)) * (1 - BOW * q * q), k, f: Math.max(.12, Math.cos(th)), d };
 }
-function buildRiver() {
-  const p = riverShape.map(([x, y]) => ({ x: x * W, y: y * H }));
-  river = [];
-  for (let i = 0; i < p.length - 1; i++) {
-    const a = p[i - 1] || p[i], b = p[i], c = p[i + 1], d = p[i + 2] || c;
-    for (let k = 0; k < 24; k++) {
-      const t = k / 24, q = n => .5 * (2 * b[n] + (c[n] - a[n]) * t + (2 * a[n] - 5 * b[n] + 4 * c[n] - d[n]) * t * t + (3 * b[n] - a[n] - 3 * c[n] + d[n]) * t ** 3);
-      river.push({ x: q('x'), y: q('y') });
-    }
-  }
+function unproj(p) {
+  const q = (p.x - W / 2) / (W / 2), up = Math.min((H - p.y) / (1 - BOW * q * q), HZ * .95);
+  const d = up < 0 ? up : HZ * Math.asin(up / HZ);
+  return { x: W / 2 + (p.x - W / 2) / shrink(Math.max(0, d / HZ)), y: cam - d };
 }
-/* Mountains sit on top of the track, so anything inside the outline is in a tunnel. */
+
+/* Mountains sit on top of the track, so track that enters the outline is in a tunnel. */
 const HILL = { w: 80, h: 100 };
 const hillHalf = up => HILL.w * Math.sqrt(Math.max(0, 1 - (up / HILL.h) ** 1.5));
 const inHill = (h, p) => { const up = h.y - p.y; return up >= 0 && up < HILL.h && Math.abs(p.x - h.x) < hillHalf(up); };
-function newHills() {
-  hills = [];
-  for (let i = 0; i < 200 && hills.length < 2; i++) {
-    const h = { x: rnd(HILL.w + 10, W - HILL.w - 10), y: rnd(HILL.h + 90, H - 30), wob: -9 };
-    if (hills.every(o => Math.hypot(o.x - h.x, o.y - h.y) > 330) && river.every(q => Math.abs(q.x - h.x) > HILL.w + 45 || q.y < h.y - HILL.h - 40 || q.y > h.y + 45)) hills.push(h);
+const hides = (h, s) => { const b = proj(h.x, h.y), up = (b.y - s.y) / b.k; return s.d >= b.d && up >= 0 && up < HILL.h && Math.abs(s.x - b.x) / b.k < hillHalf(up); };
+
+const RIVER_R = 25;
+function addRiver(y) {
+  const flip = Math.random() < .5, p = [];
+  for (let i = 0; i <= 9; i++) p.push({ x: (flip ? 1.5 - i * .222 : -.5 + i * .222) * W, y: y + rnd(-85, 85) });
+  const pts = [];
+  for (let i = 0; i < p.length - 1; i++) {
+    const a = p[i - 1] || p[i], b = p[i], c = p[i + 1], d = p[i + 2] || c;
+    for (let k = 0; k < 14; k++) {
+      const t = k / 14, q = n => .5 * (2 * b[n] + (c[n] - a[n]) * t + (2 * a[n] - 5 * b[n] + 4 * c[n] - d[n]) * t * t + (3 * b[n] - a[n] - 3 * c[n] + d[n]) * t ** 3);
+      pts.push({ x: q('x'), y: q('y') });
+    }
+  }
+  rivers.push({ y, pts, duck: { s: rnd(35, 80), hop: -9 } });
+}
+function riverDist(p) {
+  let m = 1e9;
+  for (const r of rivers) if (Math.abs(r.y - p.y) < 210) for (const q of r.pts) m = Math.min(m, dist(p, q));
+  return m;
+}
+/* Lay out more land below the bottom edge. */
+function makeLand() {
+  while (landY < cam + 330) {
+    const y0 = landY, y1 = landY += 110, x = () => rnd(-.45, 1.45) * W;
+    if (y1 >= nextRiver) { addRiver(y1 + 200); nextRiver = y1 + rnd(.95, 1.35) * Math.max(H, 800); }
+    for (let i = 0; i < 4; i++) decor.push({ x: x(), y: rnd(y0, y1), rx: rnd(40, 120), ry: rnd(18, 45) });
+    for (let i = 0; i < 26; i++) decor.push({ x: x(), y: rnd(y0, y1) });
+    if (y1 >= nextHill) {
+      for (let i = 0; i < 12; i++) {
+        const h = { x: rnd(-.1, 1.1) * W, y: rnd(y0, y1), wob: -9 };
+        if (hills.every(o => Math.hypot(o.x - h.x, o.y - h.y) > 260) && rivers.every(r => r.pts.every(q => Math.abs(q.x - h.x) > HILL.w + 45 || q.y < h.y - HILL.h - 40 || q.y > h.y + 45))) { hills.push(h); nextHill = y1 + rnd(260, 460); break; }
+      }
+    }
+    const plant = (kind, px, py) => { if (free(kind, px, py, null, true)) items.push({ kind, x: px, y: py, v: Math.floor(rnd(6)), born: now - 9, wob: -9, spin: 0, wild: true }); };
+    for (let i = 0; i < 4; i++) plant(pick(['tree', 'pine', 'flower']), x(), rnd(y0, y1));
+    if (Math.random() < .3) { const cx = x(), kind = pick(['pine', 'pine', 'tree']); for (let i = 0; i < 14; i++) plant(kind, cx + rnd(-110, 110), rnd(y0, y1)); } // a little wood
   }
 }
-const RIVER_R = 25;
-const riverDist = p => { let m = 1e9; for (const q of river) m = Math.min(m, dist(p, q)); return m; };
+/* Forget what has sunk behind the horizon. */
+function dropLand() {
+  const far = cam - EDGE() * 1.32;
+  items = items.filter(i => i.y > far && (!i.gone || now - i.gone < .35));
+  decor = decor.filter(d => d.y > far); hills = hills.filter(h => h.y > far); rivers = rivers.filter(r => r.y > far - 150);
+  for (const t of [...tracks]) {
+    if (t.live) continue;
+    const p = t.pts;
+    if (t.loop) { if (p.every(q => q.y < far)) tracks.splice(tracks.indexOf(t), 1); continue; }
+    let a = 0, b = p.length;
+    while (a < b && p[a].y < far) a++;
+    while (b > a && p[b - 1].y < far) b--;
+    if (a === 0 && b === p.length) continue;
+    if ((b - a) * STEP < MIN_TRACK) { tracks.splice(tracks.indexOf(t), 1); continue; }
+    t.pts = p.slice(a, b);
+    if (t.train) { fitTrain(t); const half = t.train.n * CAR / 2 + 2; t.train.s = clamp(t.train.s - a * STEP, half, trackLen(t) - half); }
+  }
+}
 
 function resize() {
   const w = innerWidth, h = innerHeight, oldW = W, oldH = H;
   if (!w || !h) return;
   DPR = Math.min(devicePixelRatio || 1, 2);
   canvas.width = Math.round(w * DPR); canvas.height = Math.round(h * DPR);
-  S = Math.sqrt(w * h) / 1000; W = w / S; H = h / S;
-  const kx = W / oldW, ky = H / oldH;
-  for (const it of items) { it.x *= kx; it.y *= ky; it.from = null; }
-  for (const h of hills) { h.x = clamp(h.x * kx, HILL.w, W - HILL.w); h.y = Math.max(HILL.h + 10, h.y * ky); }
+  S = Math.sqrt(w * h) / 1000; W = w / S; H = h / S; HZ = H - clamp(H * .13, 90, 150);
+  sprites.clear(); carSprites.clear();
+  if (W === oldW && H === oldH) return;
+  const kx = W / oldW, ky = H / oldH, fit = p => { p.x *= kx; p.y = cam + (p.y - cam) * ky; };
   for (const id of [...strokes.keys()]) endStroke(id);
+  items.forEach(i => { fit(i); i.from = null; }); hills.forEach(fit); decor.forEach(fit);
+  rivers.forEach(r => { r.y = cam + (r.y - cam) * ky; r.pts.forEach(fit); });
+  landY = cam + (landY - cam) * ky; nextRiver = cam + (nextRiver - cam) * ky; nextHill = cam + (nextHill - cam) * ky;
   for (const t of tracks) {
     const f = t.train ? t.train.s / trackLen(t) : 0;
-    t.pts.forEach(p => { p.x *= kx; p.y *= ky; });
-    setPoints(t, t.pts);
+    t.pts.forEach(fit); setPoints(t, t.pts);
     if (t.train) { fitTrain(t); t.train.s = f * trackLen(t); }
   }
-  buildRiver(); sprites.clear(); paintGround();
-  if (kx !== 1 || ky !== 1) for (const t of tracks) for (const p of t.pts) shove(p);
-}
-
-function paintGround() {
-  const c = document.createElement('canvas'), g = c.getContext('2d'), pal = SEASONS[season];
-  c.width = canvas.width; c.height = canvas.height;
-  g.scale(S * DPR, S * DPR);
-  g.fillStyle = pal.grass; g.fillRect(0, 0, W, H);
-  g.fillStyle = pal.dots;
-  for (let i = 0; i < 26; i++) { g.globalAlpha = .35; g.beginPath(); g.ellipse(rnd(W), rnd(H), rnd(40, 120), rnd(18, 50), 0, 0, TAU); g.fill(); }
-  g.globalAlpha = 1; g.strokeStyle = pal.dots; g.lineWidth = 2.5; g.lineCap = 'round';
-  for (let i = 0; i < 170; i++) {
-    const x = rnd(W), y = rnd(H);
-    g.beginPath(); g.moveTo(x - 4, y - 5); g.lineTo(x, y); g.lineTo(x + 4, y - 6); g.stroke();
-  }
-  const line = (w, col) => { g.beginPath(); river.forEach((p, i) => i ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y)); g.lineWidth = w; g.strokeStyle = col; g.lineJoin = 'round'; g.stroke(); };
-  line(RIVER_R * 2 + 12, season === 3 ? '#ffffff' : '#f6e6b8');
-  line(RIVER_R * 2, '#7fd0dc');
-  line(RIVER_R * 1.2, '#94dbe4');
-  ground = c;
-}
-
-/* ---------- sprites ---------- */
-function rr(g, x, y, w, h, r, fill) { g.beginPath(); g.roundRect(x, y, w, h, r); g.fillStyle = fill; g.fill(); }
-function poly(g, fill, ...p) {
-  g.beginPath(); p.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.closePath();
-  g.fillStyle = g.strokeStyle = fill; g.lineWidth = 2.5; g.lineJoin = 'round'; g.fill(); g.stroke();
-}
-/* A box with a front, a side and either a gable or a flat roof. */
-function block(g, lit, x, w, h, d, wall, roof, gable) {
-  const dx = d * .7, dy = -d * .4, r = x + w, a = x + w / 2;
-  if (!lit) {
-    const roofTop = season === 3 ? mix(roof, '#ffffff', .8) : roof;
-    poly(g, mix(wall, '#8a5a6a', .28), [r, 0], [r + dx, dy], [r + dx, dy - h], [r, -h]);
-    poly(g, wall, [x, 0], [r, 0], [r, -h], ...(gable ? [[a, -h - gable]] : []), [x, -h]);
-    if (gable) {
-      poly(g, roofTop, [a, -h - gable - 2], [a + dx, dy - h - gable - 2], [r + dx + 4, dy - h + 3], [r + 4, -h + 3]);
-      g.beginPath(); g.moveTo(x - 4, -h + 3); g.lineTo(a, -h - gable - 2); g.lineTo(r + 4, -h + 3);
-      g.strokeStyle = mix(roof, '#4a2030', .14); g.lineWidth = 6; g.lineJoin = g.lineCap = 'round'; g.stroke();
-    } else {
-      poly(g, roofTop, [x - 1, -h], [x + dx, dy - h], [r + dx, dy - h], [r + 1, -h]);
-      rr(g, x - 2, -h - 1, w + 4, 6, 3, mix(roof, '#4a2030', .14));
-    }
-  }
-  const n = Math.max(1, Math.round(h / 24)); // windows on the side wall
-  for (let i = 0; i < n; i++) {
-    const wy = -h + 9 + i * (h - 8) / n, q = [.28, .74].map(k => [r + dx * k, dy * k + wy]);
-    g.beginPath(); g.moveTo(...q[0]); g.lineTo(...q[1]); g.lineTo(q[1][0], q[1][1] + 9); g.lineTo(q[0][0], q[0][1] + 9); g.closePath();
-    g.fillStyle = lit ? '#ffe27a' : '#6fa9c4'; g.fill();
-  }
-}
-const win = (g, lit, x, y, w = 8, h = 9) => rr(g, x, y, w, h, 2.5, lit ? '#ffe27a' : '#7db8d0');
-const door = (g, lit, x, w = 11, h = 16) => rr(g, x - w / 2, -h, w, h, [w / 2, w / 2, 0, 0], lit ? '#ffcf5c' : '#a8644a');
-
-const ART = {
-  tree(g, lit, v) {
-    if (lit) return;
-    const c = SEASONS[season].leaf[v % 3];
-    rr(g, -3, -14, 6, 14, 2, '#a8744f');
-    g.fillStyle = mix(c, '#50406a', .16); g.beginPath(); g.arc(0, -25, 15, 0, TAU); g.fill();
-    g.fillStyle = c; g.beginPath(); g.arc(-1.500, -27, 13, 0, TAU); g.fill();
-    g.fillStyle = mix(c, '#ffffff', .22); for (const [x, y, q] of [[-7, -32, 3], [0, -35, 2.2], [-3, -25, 2]]) { g.beginPath(); g.arc(x, y, q, 0, TAU); g.fill(); }
-  },
-  pine(g, lit, v) {
-    if (lit) return;
-    const c = SEASONS[season].pine;
-    rr(g, -3, -8, 6, 8, 2, '#a8744f');
-    [[14, -7, 17], [11.500, -18, 15], [8, -28, 14]].forEach(([w, y, h], i) => poly(g, mix(c, '#ffffff', i * .14 + (season === 3 ? .25 : 0)), [-w, y], [w, y], [0, y - h]));
-  },
-  flower(g, lit, v) {
-    if (lit) return;
-    g.strokeStyle = '#6fb36a'; g.lineWidth = 2; g.beginPath(); g.moveTo(0, 0); g.lineTo(0, -8); g.stroke();
-    g.fillStyle = ROOFS[v % 6];
-    for (let i = 0; i < 5; i++) { g.beginPath(); g.arc(Math.cos(i * TAU / 5) * 3.600, -10 + Math.sin(i * TAU / 5) * 3.600, 2.900, 0, TAU); g.fill(); }
-    g.fillStyle = '#fff3b0'; g.beginPath(); g.arc(0, -10, 2.500, 0, TAU); g.fill();
-  },
-  house(g, lit, v) {
-    block(g, lit, -23, 34, 30, 22, WALLS[v % 6], ROOFS[(v * 5 + 1) % 6], 17);
-    door(g, lit, -11, 10, 15); win(g, lit, -3, -14, 9, 8); win(g, lit, -10, -32, 8, 9);
-  },
-  shop(g, lit, v) {
-    const c = ROOFS[v % 6];
-    block(g, lit, -28, 42, 34, 20, WALLS[(v + 2) % 6], c);
-    win(g, lit, -24, -15, 15, 11); door(g, lit, 5, 11, 15);
-    if (lit) return;
-    for (let i = 0; i < 6; i++) rr(g, -29 + i * 7.400, -22, 7.400, 8, [0, 0, 4, 4], i % 2 ? '#fffaf0' : c);
-    rr(g, -19, -31, 24, 6, 3, '#fffaf0'); rr(g, -16, -29, 18, 2, 1, mix(c, '#4a2030', .2)); // sign
-  },
-  station(g, lit, v) {
-    if (!lit) { g.fillStyle = '#d9c7b0'; g.beginPath(); g.roundRect(-36, -7, 72, 11, 5); g.fill(); }
-    block(g, lit, -28, 44, 26, 18, '#fff3dc', '#f2705c', 13);
-    door(g, lit, -6, 13, 16); win(g, lit, -24, -17); win(g, lit, 4, -17);
-    if (lit) return;
-    g.fillStyle = '#fff'; g.beginPath(); g.arc(-6, -29, 5.500, 0, TAU); g.fill();
-    g.strokeStyle = INK; g.lineWidth = 1.500; g.stroke(); g.beginPath(); g.moveTo(-6, -32.500); g.lineTo(-6, -29); g.lineTo(-3.500, -28); g.stroke();
-  },
-  school(g, lit) {
-    block(g, lit, -44, 72, 36, 22, '#ffe9a8', '#2f9c95');
-    block(g, lit, -19, 22, 50, 16, '#fff3dc', '#f2705c', 13);
-    for (const x of [-39, -28, 9, 18]) for (const y of [-29, -15]) win(g, lit, x, y, 7, 8);
-    door(g, lit, -8, 13, 16);
-    win(g, lit, -14, -32, 13, 8);
-    if (!lit) { g.fillStyle = '#fff'; g.beginPath(); g.arc(-8, -47, 5.5, 0, TAU); g.fill(); g.strokeStyle = INK; g.lineWidth = 1.4; g.stroke(); g.beginPath(); g.moveTo(-8, -50.5); g.lineTo(-8, -47); g.lineTo(-5.5, -46); g.stroke(); }
-  },
-  hotel(g, lit, v) {
-    block(g, lit, -23, 32, 84, 22, WALLS[(v + 1) % 6], ROOFS[(v + 3) % 6]);
-    for (let y = -1; y < 3; y++) for (const x of [-18, -4]) win(g, lit, x, -56 + y * 14, 9, 8);
-    door(g, lit, -7, 12, 12);
-  },
-  tower(g, lit) {
-    block(g, lit, -17, 24, 74, 16, '#ffd9cf', '#8b6bb8', 26);
-    door(g, lit, -5, 11, 16);
-    g.fillStyle = lit ? '#ffe27a' : '#fffaf0'; g.beginPath(); g.arc(-5, -62, 9, 0, TAU); g.fill();
-    if (!lit) { g.strokeStyle = INK; g.lineWidth = 1.800; g.beginPath(); g.moveTo(-5, -68); g.lineTo(-5, -62); g.lineTo(-1, -60); g.stroke(); }
-    win(g, lit, -9, -44, 8, 12); win(g, lit, -9, -28, 8, 8);
-  },
-  bakery(g, lit, v) {
-    ART.shop(g, lit, v);
-    if (lit) return;
-    g.fillStyle = '#c9803f'; g.beginPath(); g.ellipse(-4, -44, 15, 8, -.12, 0, TAU); g.fill();
-    g.fillStyle = '#e5a45c'; g.beginPath(); g.ellipse(-4, -46, 14, 7, -.12, 0, TAU); g.fill();
-    g.strokeStyle = '#fff0cf'; g.lineWidth = 2; g.lineCap = 'round';
-    for (const x of [-11, -4, 3]) { g.beginPath(); g.moveTo(x - 1, -43); g.lineTo(x + 3, -49); g.stroke(); }
-  },
-  carousel(g, lit) {
-    if (lit) { for (let i = -2; i <= 2; i++) { g.fillStyle = '#ffe27a'; g.beginPath(); g.arc(i * 13, -35, 2.8, 0, TAU); g.fill(); } return; }
-    g.fillStyle = '#d9c7b0'; g.beginPath(); g.ellipse(0, -3, 34, 8, 0, 0, TAU); g.fill();
-    g.fillStyle = '#fff6e3'; g.beginPath(); g.ellipse(0, -6, 32, 7, 0, 0, TAU); g.fill();
-    g.strokeStyle = '#f0a63a'; g.lineWidth = 3; for (const x of [-26, 0, 26]) { g.beginPath(); g.moveTo(x, -6); g.lineTo(x, -38); g.stroke(); }
-    for (let i = 0; i < 6; i++) poly(g, i % 2 ? '#fffaf0' : '#e0668f', [-33 + i * 11, -36], [-22 + i * 11, -36], [0, -58]);
-    g.fillStyle = '#ffd84f'; g.beginPath(); g.arc(0, -60, 4, 0, TAU); g.fill();
-  },
-  castle(g, lit) {
-    const T = (x, w, h, c) => { block(g, lit, x, w, h, 10, '#fff3dc', c, 0); if (!lit) poly(g, c, [x - 3, -h], [x + w + 9, -h - 1], [x + w / 2 + 3, -h - 24]); win(g, lit, x + w / 2 - 3, -h + 9, 7, 10); };
-    T(-14, 22, 74, '#8b6bb8');
-    block(g, lit, -32, 58, 34, 14, '#ffe6d8', '#e0668f');
-    T(-42, 17, 50, '#4f8fd0'); T(22, 17, 50, '#4f8fd0');
-    door(g, lit, -3, 15, 18); for (const x of [-22, 11]) win(g, lit, x, -25, 6, 11);
-  },
-  windmill(g, lit) {
-    if (!lit) {
-      poly(g, '#fff3dc', [-18, 0], [18, 0], [11, -50], [-11, -50]);
-      poly(g, '#dccbb8', [18, 0], [11, -50], [4, -50], [8, 0]);
-      poly(g, '#4f8fd0', [-14, -50], [14, -50], [0, -68]);
-    }
-    door(g, lit, -2, 11, 15); win(g, lit, -6, -34, 8, 9);
-  },
-  ferris(g, lit) {
-    if (lit) return;
-    g.strokeStyle = '#8b6bb8'; g.lineWidth = 6; g.lineCap = g.lineJoin = 'round';
-    g.beginPath(); g.moveTo(-26, -2); g.lineTo(0, -60); g.lineTo(26, -2); g.stroke();
-    rr(g, -34, -5, 68, 8, 4, '#d9c7b0');
-  },
-};
-const SPR = { w: 130, up: 126, down: 12 };
-function sprite(kind, v, lit) {
-  const key = kind + v + (lit ? 'L' : '');
-  let c = sprites.get(key);
-  if (!c) {
-    c = document.createElement('canvas');
-    const k = S * DPR * 1.15, g = c.getContext('2d');
-    c.width = Math.ceil(SPR.w * k); c.height = Math.ceil((SPR.up + SPR.down) * k);
-    g.scale(k, k); g.translate(SPR.w / 2, SPR.up);
-    ART[kind](g, lit, v);
-    sprites.set(key, c);
-  }
-  return c;
+  for (const t of tracks) for (const p of t.pts) shove(p);
 }
 
 /* ---------- track geometry ---------- */
@@ -327,11 +172,11 @@ function blocks(kind, x, y, p) { // would this thing cover the track point?
   const k = KIND[kind], dx = Math.abs(p.x - x), dy = y - p.y;
   return dx * dx + dy * dy < (k.r + 15) ** 2 || (dx < k.r && dy > 0 && dy < k.h * .8);
 }
-function free(kind, x, y, self) {
+function free(kind, x, y, self, wild) {
   const k = KIND[kind];
-  if (x < k.r + 8 || x > W - k.r - 8 || y < k.h + 6 || y > H - 12) return false;
+  if (!wild && (x < k.r + 8 - W * .12 || x > W * 1.12 - k.r - 8 || y > cam - 8 || y < cam - EDGE() * .93)) return false;
   for (const it of items) if (it !== self && !it.gone && Math.hypot(it.x - x, (it.y - y) * 1.25) < (KIND[it.kind].r + k.r) * .95) return false;
-  for (const q of river) if (Math.hypot(q.x - x, q.y - y) < RIVER_R + k.r * .8) return false;
+  if (riverDist({ x, y }) < RIVER_R + k.r * .8) return false;
   for (const h of hills) if (Math.abs(h.x - x) < HILL.w + k.r && y > h.y - HILL.h - 8 && y - k.h * .5 < h.y + 6) return false;
   for (const t of tracks) for (const p of t.pts) if (blocks(kind, x, y, p)) return false;
   return true;
@@ -354,7 +199,7 @@ function nextKind() {
 function addItem(kind, x, y) {
   const it = { kind, x, y, v: Math.floor(rnd(6)), born: now, wob: -9, spin: rnd(TAU) };
   items.push(it);
-  if (items.length > MAX_ITEMS) { const old = items.find(i => !i.gone); if (old) old.gone = now; }
+  if (items.length > MAX_ITEMS) { const old = items.filter(i => !i.gone).reduce((a, b) => b.y < a.y ? b : a); old.gone = now; }
   puff(x, y - 8, 5, ['#fffaf0', '#fff3b0']);
   sfx.pop();
   return it;
@@ -389,16 +234,17 @@ function openEnd(p, not) {
   }
   return best;
 }
-function startStroke(id, p) {
+function startStroke(id, sp) {
+  const p = unproj(sp);
   const snap = openEnd(p), s = snap ? snap.q : p;
   const t = { pts: [{ x: s.x, y: s.y, born: now }], live: true, loop: false };
   tracks.push(t);
-  strokes.set(id, { t, raw: p, tip: { x: s.x, y: s.y }, len: 0, grow: 40, down: p, far: 0 });
-  puff(p.x, p.y, 6); sfx.note(1 - p.y / H);
+  strokes.set(id, { t, at: sp, raw: p, tip: { x: s.x, y: s.y }, len: 0, grow: 40, down: sp, far: 0 });
+  puff(p.x, p.y, 6); sfx.note(1 - sp.y / H);
 }
-function moveStroke(id, p) {
+function moveStroke(id, sp) {
   const s = strokes.get(id); if (!s) return;
-  s.raw = p; s.far = Math.max(s.far, dist(p, s.down));
+  s.at = sp; s.raw = unproj(sp); s.far = Math.max(s.far, dist(sp, s.down));
   pull(s, 12);
 }
 /* The track tip is towed behind the finger on a short string, which irons out wobbles. */
@@ -412,7 +258,7 @@ function pull(s, slack) {
     if (s.far > 20) shove(q);
     if (s.len === 160) { s.t.train = newTrain(3); s.t.train.s = 3 * CAR / 2; sfx.toot(s.t.train.col, .7); }
     if (pts.length % 3 === 0) puff(q.x, q.y, 1);
-    if (pts.length % 7 === 0) sfx.note(1 - q.y / H);
+    if (pts.length % 7 === 0) sfx.note(1 - s.at.y / H);
     if (s.grow <= 0 && pts.length > 8) { s.grow = rnd(34, 62); growNear(pts[pts.length - 7]); }
   }
 }
@@ -420,7 +266,7 @@ const newTrain = n => ({ n, s: 0, dir: 1, v: 0, wait: 0, col: trainNo++ % TRAINS
 function endStroke(id) {
   const s = strokes.get(id); if (!s) return;
   strokes.delete(id);
-  pull(s, 0);
+  s.raw = unproj(s.at); pull(s, 0);
   let t = s.t;
   const a = t.pts[0], z = t.pts[t.pts.length - 1], ja = openEnd(a, t), jz = openEnd(z, t);
   const links = s.far > 22 && ja && jz && ja.q !== jz.q; // a short piece may still close a gap
@@ -467,26 +313,28 @@ function station(t, s) {
 function fitTrain(t) { t.train.n = clamp(Math.floor(trackLen(t) * .42 / CAR), 1, 6); }
 
 /* ---------- touching things ---------- */
-function tap(p) {
+function tap(p) { // p is a point on the screen
   if (festival) { firework(p.x, p.y); return; }
-  for (const t of tracks) if (t.train) for (const c of cars(t)) if (dist(p, c) < 30) {
-    t.train.hop = now; t.train.boost = 2.5; sfx.toot(t.train.col); twinkle(c.x, c.y - 20); return;
+  for (const t of tracks) if (t.train) for (const c of cars(t)) if (c.p.d < EDGE() && dist(p, c.p) < 30) {
+    t.train.hop = now; t.train.boost = 2.5; sfx.toot(t.train.col); puff(c.x, c.y, 9); return;
   }
-  if (duck && dist(p, duck.p || p) < 34 && duck.p) { duck.hop = now; sfx.quack(); twinkle(duck.p.x, duck.p.y - 14); return; }
-  const hit = items.filter(i => !i.gone && Math.abs(i.x - p.x) < KIND[i.kind].r + 6 && p.y < i.y + 10 && p.y > i.y - KIND[i.kind].h - 6).sort((a, b) => b.y - a.y)[0];
-  if (hit) { hit.wob = now; hit.boost = now; twinkle(hit.x, hit.y - KIND[hit.kind].h); sfx.boing(); return; }
-  const hill = hills.find(h => inHill(h, p));
-  if (hill) { hill.wob = now; twinkle(hill.x, hill.y - HILL.h); sfx.boing(); return; }
+  for (const r of rivers) if (r.duck.p && dist(p, r.duck.p) < 34) { r.duck.hop = now; sfx.quack(); sparks(r.duck.p, 9); return; }
+  const hit = items.filter(i => !i.gone).map(i => ({ i, q: proj(i.x, i.y), k: KIND[i.kind] }))
+    .filter(({ q, k }) => q.d < EDGE() && Math.abs(q.x - p.x) < (k.r + 6) * q.k && p.y < q.y + 10 && p.y > q.y - (k.h + 6) * q.k).sort((a, b) => b.q.y - a.q.y)[0];
+  if (hit) { hit.i.wob = hit.i.boost = now; sparks({ x: hit.q.x, y: hit.q.y - hit.k.h * hit.q.k, k: hit.q.k }, 9); sfx.boing(); return; }
+  const w = unproj(p), hill = hills.find(h => hides(h, proj(w.x, w.y)));
+  if (hill) { const q = proj(hill.x, hill.y); hill.wob = now; sparks({ x: q.x, y: q.y - HILL.h * q.k, k: q.k }, 9); sfx.boing(); return; }
   const kind = pick(['tree', 'pine', 'flower', 'flower']);
-  if (free(kind, p.x, p.y + 6)) addItem(kind, p.x, p.y + 6);
+  if (free(kind, w.x, w.y + 6)) addItem(kind, w.x, w.y + 6);
 }
 
 /* ---------- particles ---------- */
 const SPARK = ['#ffd84f', '#ff9db0', '#ffffff', '#8fd8f0', '#b9a2ee'];
-function puff(x, y, n, cols = SPARK) {
-  for (let i = 0; i < n && parts.length < 700; i++) { const a = rnd(TAU), v = rnd(15, 75); parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 25, g: 60, life: rnd(.5, 1), t: 0, r: rnd(2, 5), c: pick(cols), k: 'star' }); }
+const puff = (x, y, n, cols) => sparks(proj(x, y), n, cols); // from a place on the land
+function sparks(p, n, cols = SPARK) {
+  const k = p.k || 1;
+  for (let i = 0; i < n && parts.length < 700; i++) { const a = rnd(TAU), v = rnd(15, 75) * k; parts.push({ x: p.x, y: p.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 25 * k, g: 60, life: rnd(.5, 1), t: 0, r: rnd(2, 5) * k, c: pick(cols), k: 'star' }); }
 }
-const twinkle = (x, y) => puff(x, y, 9);
 function firework(x, y) {
   const c = [pick(SPARK), pick(SPARK)], n = 46, v = rnd(110, 180);
   for (let i = 0; i < n && parts.length < 900; i++) { const a = i / n * TAU, k = i % 2 ? v : v * .6; parts.push({ x, y, vx: Math.cos(a) * k, vy: Math.sin(a) * k, g: 45, drag: 1.7, life: rnd(1.1, 1.7), t: 0, r: rnd(3, 5), c: c[i % 2], k: 'glow' }); }
@@ -501,7 +349,7 @@ function stepFestival(dt) {
   festival = Math.max(0, festival - dt);
   night = Math.min(1, night + dt / 2);
   if (festival > 2.5 && festival < FEST_TIME - 2 && Math.floor(before / .65) !== Math.floor(festival / .65)) firework(rnd(.1, .9) * W, rnd(.1, .5) * H);
-  if (!festival) { season = (season + 1) % 4; sprites.clear(); paintGround(); sfx.jingle(); laid = 0; }
+  if (!festival) { season = (season + 1) % 4; sprites.clear(); sfx.jingle(); laid = 0; }
 }
 
 /* ---------- update ---------- */
@@ -509,7 +357,7 @@ function cars(t) {
   const tr = t.train, out = [];
   for (let i = 0; i < tr.n; i++) {
     const s = tr.s + ((tr.n - 1) / 2 - i) * CAR * tr.dir, p = at(t, s);
-    p.a = dirAt(t, s) + (tr.dir < 0 ? Math.PI : 0); p.i = i;
+    p.a = dirAt(t, s) + (tr.dir < 0 ? Math.PI : 0); p.i = i; p.p = proj(p.x, p.y);
     out.push(p);
   }
   return out;
@@ -541,18 +389,20 @@ function smoke(t, dt) {
   const tr = t.train;
   if (!TRAINS[tr.col].steam) return;
   tr.puff = (tr.puff || 0) - dt;
-  if (tr.puff <= 0) { tr.puff = .3; const c = cars(t)[0]; if (hills.some(h => inHill(h, c))) return; parts.push({ x: c.x + Math.cos(c.a) * 12, y: c.y - 24 + Math.sin(c.a) * 12, vx: rnd(-5, 5), vy: -22, g: 0, life: 1.2, t: 0, r: 5, c: '#ffffff', k: 'smoke' }); }
+  if (tr.puff <= 0) { tr.puff = .3; const c = cars(t)[0], q = c.p; if (q.d > EDGE() || hills.some(h => hides(h, q))) return; parts.push({ x: q.x + Math.cos(c.a) * 12 * q.k, y: q.y - 24 * q.k + Math.sin(c.a) * 12 * q.k * q.f, vx: rnd(-5, 5), vy: -22 * q.k, g: 0, life: 1.2, t: 0, r: 5 * q.k, c: '#ffffff', k: 'smoke' }); }
 }
 function update(dt) {
+  cam += H * ROLL * dt;
+  makeLand(); dropLand();
+  for (const s of strokes.values()) { s.raw = unproj(s.at); pull(s, 12); } // a still finger keeps laying track as the land rolls
   stepFestival(dt);
   for (const t of [...tracks]) {
     if (t.train) stepTrain(t, dt);
     if (t.leaving && now - t.leaving > 1.4) tracks.splice(tracks.indexOf(t), 1);
   }
-  items = items.filter(i => !i.gone || now - i.gone < .35);
   growIn -= dt;
-  if (growIn <= 0) { growIn = 2.2; const t = pick(tracks.filter(x => x.train && !x.live && !x.leaving)); if (t && items.length < 120) growNear(pick(t.pts)); }
-  duck.s = (duck.s + dt * 1.6) % river.length;
+  if (growIn <= 0) { growIn = 2.2; const t = pick(tracks.filter(x => x.train && !x.live && !x.leaving)); const seen = t ? t.pts.filter(p => cam - p.y < EDGE() * .7) : []; if (seen.length) growNear(pick(seen)); }
+  for (const r of rivers) r.duck.s = (r.duck.s + dt * 1.4) % (r.pts.length - 1);
   const fall = SEASONS[season].fall;
   if (fall && Math.random() < dt * (season === 3 ? 14 : 5) && parts.length < 300) parts.push({ x: rnd(W), y: -10, vx: rnd(-20, 20), vy: rnd(35, 60), g: 0, life: rnd(8, 14), t: rnd(6), r: rnd(2.5, 4.5), c: pick(fall), k: 'fall' });
   for (const p of parts) {
@@ -565,25 +415,59 @@ function update(dt) {
 }
 
 /* ---------- render ---------- */
+function drawLand() {
+  const pal = SEASONS[season], edge = EDGE(), shape = () => { ctx.beginPath(); ctx.moveTo(0, H + 5); for (let i = 0; i <= 24; i++) { const q = i / 12 - 1; ctx.lineTo(W * i / 24, H - HZ * (1 - BOW * q * q)); } ctx.lineTo(W, H + 5); ctx.closePath(); };
+  shape(); ctx.fillStyle = pal.grass; ctx.fill();
+  ctx.save(); ctx.clip();
+  const seen = decor.filter(d => cam - d.y < edge);
+  ctx.fillStyle = pal.dots; ctx.globalAlpha = .35;
+  for (const d of seen) if (d.rx) { const p = proj(d.x, d.y); ctx.beginPath(); ctx.ellipse(p.x, p.y, d.rx * p.k, d.ry * p.k * p.f, 0, 0, TAU); ctx.fill(); }
+  ctx.globalAlpha = 1; ctx.strokeStyle = pal.dots; ctx.lineWidth = 2.2; ctx.lineCap = 'round'; ctx.beginPath();
+  for (const d of seen) if (!d.rx) { const p = proj(d.x, d.y), k = p.k; if (p.x < -5 || p.x > W + 5) continue; ctx.moveTo(p.x - 4 * k, p.y - 5 * k); ctx.lineTo(p.x, p.y); ctx.lineTo(p.x + 4 * k, p.y - 6 * k); }
+  ctx.stroke();
+  for (const r of rivers) for (const [half, col] of [[RIVER_R + 6, season === 3 ? '#ffffff' : '#f6e6b8'], [RIVER_R, '#7fd0dc'], [RIVER_R * .6, '#94dbe4']]) {
+    const n = r.pts.length, side = sg => r.pts.map((p, i) => { const a = r.pts[Math.max(0, i - 1)], b = r.pts[Math.min(n - 1, i + 1)], l = dist(a, b) || 1; return edgeProj(p.x - (b.y - a.y) / l * half * sg, p.y + (b.x - a.x) / l * half * sg); });
+    ctx.beginPath(); for (const p of [...side(1), ...side(-1).reverse()]) ctx.lineTo(p.x, p.y);
+    ctx.closePath(); ctx.fillStyle = col; ctx.fill();
+  }
+  ctx.restore();
+}
+/* Land beyond the horizon is folded on to it, so that shapes crossing it stay closed. */
+const edgeProj = (x, y) => proj(x, Math.max(y, cam - EDGE()));
+function drawHaze() {
+  const top = H - HZ, g = ctx.createLinearGradient(0, top, 0, top + HZ * .3);
+  g.addColorStop(0, 'rgba(255,255,255,.42)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = g; ctx.fillRect(0, top, W, HZ * .3);
+}
+function drawSky() {
+  const top = H - HZ + 12, g = ctx.createLinearGradient(0, 0, 0, top);
+  g.addColorStop(0, '#9fd6ec'); g.addColorStop(1, '#e6f5f4'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, top + 40);
+  ctx.fillStyle = '#ffffffd0';
+  for (let i = 0; i < 5; i++) {
+    const x = ((i * .23 + .06) * W * 1.3 + now * (3 + i)) % (W * 1.3) - W * .15, y = 30 + (i * 37 % 50), r = 11 + i % 3 * 3;
+    ctx.beginPath(); ctx.roundRect(x - r * 2.2, y, r * 4.4, r * 1.1, r * .55); ctx.arc(x - r * .6, y, r, 0, TAU); ctx.moveTo(x + r * 1.6, y); ctx.arc(x + r * .8, y + 1, r * .75, 0, TAU); ctx.fill();
+  }
+}
 function drawTrack(t) {
-  const n = t.pts.length, gone = t.leaving ? (now - t.leaving) / 1.1 * n : -1;
+  const n = t.pts.length, gone = t.leaving ? (now - t.leaving) / 1.1 * n : -1, edge = EDGE();
+  const hid = p => cam - p.y > edge || p.y > cam + 60;
   const ang = i => { const a = t.pts[t.loop ? (i + n - 1) % n : Math.max(0, i - 1)], b = t.pts[t.loop ? (i + 1) % n : Math.min(n - 1, i + 1)]; return Math.atan2(b.y - a.y, b.x - a.x); };
   ctx.lineCap = 'round';
   for (let pass = 0; pass < 2; pass++) for (let i = 0; i < n; i += pass ? 2 : 1) {
-    if (i < gone) continue;
-    const p = t.pts[i], k = pop((now - p.born) / .3);
-    if (k <= 0 || (!pass && !p.wet)) continue;
-    const a = ang(i) + Math.PI / 2, l = (pass ? 11 : 16) * k, c = Math.cos(a) * l, s = Math.sin(a) * l;
-    ctx.strokeStyle = pass ? '#a8744f' : '#e2b98c'; ctx.lineWidth = pass ? 5 : 11;
-    ctx.beginPath(); ctx.moveTo(p.x - c, p.y - s); ctx.lineTo(p.x + c, p.y + s); ctx.stroke();
+    const p = t.pts[i]; if (i < gone || (!pass && !p.wet) || hid(p)) continue;
+    const k = pop((now - p.born) / .3); if (k <= 0) continue;
+    const a = ang(i) + Math.PI / 2, l = (pass ? 11 : 16) * k, c = Math.cos(a) * l, s = Math.sin(a) * l, u = proj(p.x - c, p.y - s), v = proj(p.x + c, p.y + s);
+    ctx.strokeStyle = pass ? '#a8744f' : '#e2b98c'; ctx.lineWidth = (pass ? 5 : 11) * u.k * (Math.abs(c) > Math.abs(s) ? .4 + .6 * u.f : 1);
+    ctx.beginPath(); ctx.moveTo(u.x, u.y); ctx.lineTo(v.x, v.y); ctx.stroke();
   }
-  ctx.lineWidth = 2.8; ctx.strokeStyle = '#7c8296'; ctx.lineJoin = 'round';
+  ctx.strokeStyle = '#7c8296'; ctx.lineJoin = 'round'; ctx.lineWidth = 2.8 * proj(0, t.pts[n >> 1].y).k;
   for (const side of [-6, 6]) {
     ctx.beginPath(); let on = false;
     for (let j = 0; j < n + (t.loop ? 1 : 0); j++) {
-      const i = j % n; if (j < gone) continue;
-      const p = t.pts[i], a = ang(i) + Math.PI / 2, x = p.x + Math.cos(a) * side, y = p.y + Math.sin(a) * side;
-      on ? ctx.lineTo(x, y) : ctx.moveTo(x, y); on = true;
+      const i = j % n, p = t.pts[i]; if (j < gone) continue;
+      if (hid(p)) { on = false; continue; }
+      const a = ang(i) + Math.PI / 2, q = proj(p.x + Math.cos(a) * side, p.y + Math.sin(a) * side);
+      on ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y); on = true;
     }
     ctx.stroke();
   }
@@ -603,15 +487,17 @@ function drawBridge(t, [a, b], front) {
   const sg = (Math.sin(ang) >= 0 ? 1 : -1) * (front ? 1 : -1), ox = Math.cos(ang) * 17 * sg, oy = Math.sin(ang) * 17 * sg;
   if (now - p1.born < .3) return;
   ctx.strokeStyle = front ? '#f2705c' : '#d95b50'; ctx.lineCap = ctx.lineJoin = 'round';
-  const top = i => ({ x: t.pts[i].x + ox, y: t.pts[i].y + oy - 3 - Math.sin((i - a) / (b - a) * Math.PI) * 24 });
-  ctx.lineWidth = 2;
-  for (let i = a + 2; i < b - 1; i += 2) { const q = top(i); ctx.beginPath(); ctx.moveTo(q.x, q.y); ctx.lineTo(t.pts[i].x + ox, t.pts[i].y + oy); ctx.stroke(); }
-  ctx.lineWidth = 4.5; ctx.beginPath(); for (let i = a; i <= b; i++) { const q = top(i); ctx.lineTo(q.x, q.y); } ctx.stroke();
-  ctx.beginPath(); for (let i = a; i <= b; i++) ctx.lineTo(t.pts[i].x + ox, t.pts[i].y + oy); ctx.stroke();
+  if (cam - Math.min(p0.y, p1.y) > EDGE()) return;
+  const low = i => proj(t.pts[i].x + ox, t.pts[i].y + oy), top = i => { const q = low(i); q.y -= (3 + Math.sin((i - a) / (b - a) * Math.PI) * 24) * q.k; return q; }, k = low(a).k;
+  ctx.lineWidth = 2 * k;
+  for (let i = a + 2; i < b - 1; i += 2) { const q = top(i); ctx.beginPath(); ctx.moveTo(q.x, q.y); ctx.lineTo(low(i).x, low(i).y); ctx.stroke(); }
+  ctx.lineWidth = 4.5 * k; ctx.beginPath(); for (let i = a; i <= b; i++) { const q = top(i); ctx.lineTo(q.x, q.y); } ctx.stroke();
+  ctx.beginPath(); for (let i = a; i <= b; i++) { const q = low(i); ctx.lineTo(q.x, q.y); } ctx.stroke();
 }
 function drawHill(h) {
   const w = now - h.wob, sq = w < .9 ? Math.sin(w * 22) * .04 * (1 - w / .9) : 0, col = ['#8fce8a', '#6fc07a', '#dba65a', '#cfe0ea'][season];
-  ctx.save(); ctx.translate(h.x, h.y); ctx.scale(1 + sq, 1 - sq);
+  const base = proj(h.x, h.y);
+  ctx.save(); ctx.translate(base.x, base.y); ctx.scale(base.k * (1 + sq), base.k * (1 - sq));
   ctx.fillStyle = '#5a4a7022'; ctx.beginPath(); ctx.ellipse(6, 0, HILL.w + 4, 12, 0, 0, TAU); ctx.fill();
   const shape = (from, k = 1, dx = 0) => { ctx.beginPath(); for (let i = 0; i <= 40; i++) { const u = from + (HILL.h - from) * Math.sin(i / 40 * Math.PI / 2); ctx.lineTo(dx - hillHalf(u) * k, -u); } for (let i = 40; i >= 0; i--) { const u = from + (HILL.h - from) * Math.sin(i / 40 * Math.PI / 2); ctx.lineTo(dx + hillHalf(u) * k, -u); } ctx.closePath(); };
   shape(0); ctx.fillStyle = mix(col, '#50406a', .16); ctx.fill();
@@ -622,26 +508,35 @@ function drawHill(h) {
     ctx.fillStyle = mix(SEASONS[season].pine, '#ffffff', season === 3 ? .3 : .08); ctx.beginPath(); ctx.moveTo(x - 7, y); ctx.lineTo(x, y - 17); ctx.lineTo(x + 7, y); ctx.closePath(); ctx.fill();
   }
   ctx.restore();
-  for (const t of tracks) for (let i = t.loop ? 0 : 1; i < t.pts.length; i++) {
-    const p = t.pts[i], q = t.pts[i ? i - 1 : t.pts.length - 1];
-    if (inHill(h, p) === inHill(h, q)) continue;
-    const m = inHill(h, p) ? p : q; if (h.y - m.y > 68) continue; // passes behind the summit
-    const x = m.x + (h.x - m.x) * .06, y = Math.min(h.y, m.y + 9);
-    for (const [g, c] of [[5, '#fff3dc'], [0, '#43395c']]) { ctx.fillStyle = c; ctx.beginPath(); ctx.roundRect(x - 16 - g, y - 33 - g, 32 + 2 * g, 33 + g, [16 + g, 16 + g, 3, 3]); ctx.fill(); }
+  if (base.d > EDGE()) return;
+  for (const t of tracks) for (let i = t.loop ? 0 : 1, n = t.pts.length; i < n; i++) {
+    let a = i, b = i ? i - 1 : n - 1; // a inside, b outside
+    if (inHill(h, t.pts[a]) === inHill(h, t.pts[b])) continue;
+    const step = inHill(h, t.pts[a]) ? -1 : 1;
+    if (step > 0) [a, b] = [b, a];
+    const up = h.y - t.pts[a].y, away = t.pts[a].y - t.pts[b].y > STEP * .6;
+    if (up > 68 || (away && up > 22)) continue; // leaves over the back, out of sight
+    // The land tilts as it rolls, so slide the mouth along to where the track meets the outline now
+    let q = proj(t.pts[a].x, t.pts[a].y);
+    for (let j = 0; j < 14; j++) { const c = t.loop ? (b + step * j + n * 2) % n : b + step * j; if (c < 0 || c >= n) break; const e = proj(t.pts[c].x, t.pts[c].y); if (!hides(h, e)) break; q = e; }
+    const k = base.k, x = q.x + (base.x - q.x) * .06, y = Math.min(base.y, q.y + 9 * k);
+    for (const [g, c] of [[5, '#fff3dc'], [0, '#43395c']]) { ctx.fillStyle = c; ctx.beginPath(); ctx.roundRect(x - (16 + g) * k, y - (33 + g) * k, (32 + 2 * g) * k, (33 + g) * k, [(16 + g) * k, (16 + g) * k, 3 * k, 3 * k]); ctx.fill(); }
   }
 }
 function drawItem(it) {
-  let k = pop((now - it.born) / .45), x = it.x, y = it.y;
+  let k = pop((now - it.born) / .45), x = it.x, y = it.y, up = 0;
   if (it.gone) k = Math.max(0, 1 - (now - it.gone) / .35);
   if (it.from) {
     const f = (now - it.from.t) / .4;
     if (f >= 1) it.from = null;
-    else { x = it.from.x + (x - it.from.x) * f; y = it.from.y + (y - it.from.y) * f - Math.sin(f * Math.PI) * 26; }
+    else { x = it.from.x + (x - it.from.x) * f; y = it.from.y + (y - it.from.y) * f; up = Math.sin(f * Math.PI) * 26; }
   }
   if (k <= 0) return;
+  const p = proj(x, y); if (p.x < -90 || p.x > W + 90) return;
   const w = now - it.wob, sq = w < .9 ? Math.sin(w * 22) * .16 * (1 - w / .9) : 0, kd = KIND[it.kind];
-  ctx.fillStyle = '#5a4a7022'; ctx.beginPath(); ctx.ellipse(it.x + 4, it.y, kd.r * k, kd.r * .32 * k, 0, 0, TAU); ctx.fill();
-  ctx.save(); ctx.translate(x, y); ctx.scale(k * (1 + sq), k * (1 - sq));
+  ctx.fillStyle = '#5a4a7022'; ctx.beginPath(); ctx.ellipse(p.x + 4 * p.k, p.y, kd.r * k * p.k, kd.r * .32 * k * p.k, 0, 0, TAU); ctx.fill();
+  k *= p.k;
+  ctx.save(); ctx.translate(p.x, p.y - up * p.k); ctx.scale(k * (1 + sq), k * (1 - sq));
   ctx.drawImage(sprite(it.kind, it.v, false), -SPR.w / 2, -SPR.up, SPR.w, SPR.up + SPR.down);
   const spin = it.spin + now * (it.kind === 'ferris' ? .35 : 1) + (now - (it.boost || -99) < 2 ? (now - it.boost) * 5 : 0);
   if (it.kind === 'ferris') {
@@ -660,88 +555,25 @@ function drawItem(it) {
   }
   ctx.restore();
 }
-/*
- * Cars are stacked slices, so they look solid from any angle. Each one is drawn
- * once per direction and then reused. part: 0 front car, 1 middle, 2 rear, 3 a
- * single car with a cab at both ends.
- */
-const TURNS = 72, CAR_BOX = 64;
-function paintCar(g, T, part, a, lit) {
-  const l = CAR - 3, w = 20, L = l / 2, B = w / 2;
-  const at = (z, fn) => { g.save(); g.translate(0, -z); g.rotate(a); fn(); g.restore(); };
-  const box = (x0, x1, half, r, col) => { g.beginPath(); g.roundRect(x0, -half, x1 - x0, half * 2, r); g.fillStyle = col; g.fill(); };
-  const glass = lit ? '#ffe27a' : '#33465c';
-  if (T.steam && (part === 0 || part === 3)) {
-    for (let z = 0; z < 5; z++) at(z, () => box(-L, L, B - 2, 2, '#23262d'));
-    at(4, () => box(L - 2, L + 1, B - 1, 1, '#c8402f'));                       // buffer beam
-    for (let z = 5; z < 15; z++) { const h = 7 * Math.sqrt(1 - ((z - 9.5) / 6.5) ** 2) + 1; at(z, () => box(-6, L - 2, h, 2, mix('#2c3a44', '#7d92a0', (z - 5) / 16))); }
-    at(15, () => { g.fillStyle = '#d9a941'; g.fillRect(2, -5, 2, 10); });       // brass band
-    for (let z = 5; z < 17; z++) at(z, () => { box(-L, -5, B, 2, '#2f5f4e'); if (z > 10 && z < 15) box(-L + 3, -8, B + .3, 1, glass); });
-    at(17, () => box(-L - 1, -3, B + 1.5, 3, '#23262d'));
-    for (let z = 15; z < 22; z++) at(z, () => box(9, z > 19 ? 15.5 : 14.5, z > 19 ? 3.8 : 3, 3, '#1f2228')); // chimney
-    at(17, () => box(-1, 4, 2.5, 2.5, '#d9a941'));                             // steam dome
-    at(12, () => { g.fillStyle = '#ffe9a0'; g.beginPath(); g.arc(L - 1, 0, 2.6, 0, TAU); g.fill(); });
-    return;
-  }
-  const [body, low, roof] = T.steam ? T.coach : [T.body, T.low, T.roof];
-  const cab = [part >= 2 && !T.steam, (part === 0 || part === 3) && !T.steam]; // rear end, front end
-  const n = T.nose, r = [cab[0] ? 3 + n * .45 : 3, cab[1] ? 3 + n * .45 : 3], corners = [r[0], r[1], r[1], r[0]];
-  // e: how much the sloping nose has moved back at this height
-  const slab = (z, col, half = B) => { const e = n * (z / 15) ** 1.6; at(z, () => box(-L + (cab[0] ? e : 0), L - (cab[1] ? e : 0), half, corners, col)); };
-  for (let z = 0; z < 3; z++) at(z, () => box(-L + 4, L - 4, B - 3, 2, '#3a3f48')); // bogies
-  for (let z = 3; z < 15; z++) slab(z, z < 7 ? mix(low, '#3a2a50', .1) : body);
-  const slope = n + 3, fits = (x0, x1) => (!cab[0] || x0 > -L + slope) && (!cab[1] || x1 < L - slope);
-  // Glass goes over the body; the slabs above then hide all but the outer edge
-  for (let z = 8; z < 13; z++) {
-    const e = n * (z / 15) ** 1.6;
-    at(z, () => {
-      g.beginPath(); g.roundRect(-L + (cab[0] ? e : 0), -B, 2 * L - (cab[0] ? e : 0) - (cab[1] ? e : 0), w, corners); g.clip(); // glass stays inside the body
-      g.fillStyle = glass;
-      for (const x of [-10.5, -3, 4.5]) if (fits(x, x + 5.5)) g.fillRect(x, -B, 5.5, w);
-      if (cab[1]) box(L - e - 4, L - e + .3, B - 2.5, 1.5, lit ? '#8a7a4a' : '#26323f');
-      if (cab[0]) box(-L + e - .3, -L + e + 4, B - 2.5, 1.5, lit ? '#8a7a4a' : '#26323f');
-    });
-  }
-  for (let z = 13; z < 16; z++) slab(z, z < 15 ? body : roof, z < 15 ? B : B - 1);
-  at(16, () => { for (const x of [-10, 3]) if (fits(x, x + 7)) box(x, x + 7, 4, 1.5, mix(roof, '#50586a', .3)); }); // air conditioners
-  const lamps = (x, col) => at(6, () => { g.fillStyle = col; for (const y of [-5.5, 5.5]) { g.beginPath(); g.arc(x, y, 1.9, 0, TAU); g.fill(); } });
-  const e = n * (6 / 15) ** 1.6;
-  if (cab[1] && Math.sin(a) > -.35) lamps(L - e - .4, '#fff2a8');   // only when that end faces us
-  if (cab[0] && Math.sin(a) < .35) lamps(-L + e + .4, '#ff4b3e');
-}
-function carSprite(col, part, a, lit, glow = false) {
-  const turn = ((Math.round(a / TAU * TURNS) % TURNS) + TURNS) % TURNS, key = `car${col},${part},${turn},${lit},${glow}`;
-  let c = sprites.get(key);
-  if (!c) {
-    c = document.createElement('canvas'); const k = S * DPR * 1.15, g = c.getContext('2d');
-    c.width = c.height = Math.ceil(CAR_BOX * k); g.scale(k, k); g.translate(CAR_BOX / 2, CAR_BOX * .62);
-    paintCar(g, TRAINS[col], part, turn / TURNS * TAU, lit);
-    if (glow) { // keep only the lit windows and lamps
-      const d = g.getImageData(0, 0, c.width, c.height), p = d.data;
-      for (let i = 0; i < p.length; i += 4) if (!(p[i] > 240 && p[i + 1] > 200 && p[i + 2] < 190)) p[i + 3] = 0;
-      g.putImageData(d, 0, 0);
-    }
-    sprites.set(key, c);
-  }
-  return c;
-}
 const carPart = (tr, i) => tr.n === 1 ? 3 : i === 0 ? 0 : i === tr.n - 1 ? 2 : 1;
 function hopLift(tr, i) { const h = now - tr.hop - i * .08; return h > 0 && h < .4 ? Math.sin(h / .4 * Math.PI) * 14 : 0; }
 function drawCar(t, c) {
   const tr = t.train, lift = hopLift(tr, c.i), k = pop((now - tr.born - c.i * .1) / .4), part = carPart(tr, c.i);
   if (k <= 0) return;
-  ctx.save(); ctx.translate(c.x, c.y); ctx.scale(k, k);
-  ctx.save(); ctx.translate(2, 3); ctx.rotate(c.a); ctx.fillStyle = '#4a336033'; ctx.beginPath(); ctx.roundRect(-CAR / 2, -11, CAR, 22, 6); ctx.fill(); ctx.restore();
-  ctx.drawImage(carSprite(tr.col, part, c.a, night > .5), -CAR_BOX / 2, -CAR_BOX * .62 - lift, CAR_BOX, CAR_BOX);
+  const q = c.p; if (q.x < -60 || q.x > W + 60) return;
+  ctx.save(); ctx.translate(q.x, q.y); ctx.scale(k * q.k, k * q.k);
+  ctx.save(); ctx.translate(2, 3); ctx.scale(1, q.f); ctx.rotate(c.a); ctx.fillStyle = '#4a336033'; ctx.beginPath(); ctx.roundRect(-CAR / 2, -11, CAR, 22, 6); ctx.fill(); ctx.restore();
+  ctx.drawImage(carSprite(tr.col, part, c.a, night > .5, q.f), -CAR_BOX / 2, -CAR_BOX * .62 - lift, CAR_BOX, CAR_BOX);
   ctx.restore();
 }
-function drawDuck() {
-  const i = Math.floor(duck.s), a = river[i], b = river[(i + 1) % river.length], f = duck.s - i;
-  if (dist(a, b) > 200) { duck.p = null; return; }
-  const h = now - duck.hop, p = duck.p = { x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f + Math.sin(now * 2) * 1.5 };
+function drawDuck(r) {
+  const duck = r.duck, i = Math.floor(duck.s), a = r.pts[i], b = r.pts[i + 1], f = duck.s - i, q = proj(a.x + (b.x - a.x) * f, a.y + (b.y - a.y) * f);
+  if (q.d > EDGE() * .97 || q.d < -30) { duck.p = null; return; }
+  const h = now - duck.hop, p = duck.p = { x: q.x, y: q.y + Math.sin(now * 2) * 1.5, k: q.k };
   const way = b.x >= a.x ? 1 : -1, up = h < .5 ? Math.sin(h / .5 * Math.PI) * 18 : 0;
-  ctx.strokeStyle = '#ffffffaa'; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(p.x, p.y + 6, 17 + Math.sin(now * 3) * 2, 6, 0, 0, TAU); ctx.stroke();
-  ctx.save(); ctx.translate(p.x, p.y - up); ctx.scale(way, 1);
+  ctx.save(); ctx.translate(p.x, p.y); ctx.scale(p.k, p.k);
+  ctx.strokeStyle = '#ffffffaa'; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(0, 6, 17 + Math.sin(now * 3) * 2, 6, 0, 0, TAU); ctx.stroke();
+  ctx.translate(0, -up); ctx.scale(way, 1);
   ctx.fillStyle = '#ffd84f'; ctx.beginPath(); ctx.ellipse(-1, 0, 13, 8, 0, 0, TAU); ctx.fill();
   ctx.beginPath(); ctx.arc(8, -10, 7.5, 0, TAU); ctx.fill();
   ctx.fillStyle = '#f0932e'; ctx.beginPath(); ctx.ellipse(16, -9, 4.5, 2.5, 0, 0, TAU); ctx.fill();
@@ -778,40 +610,45 @@ function drawSun() { // the ring fills up towards the night festival
   ctx.fillStyle = night > .5 ? '#fff3b0' : '#ffd84f'; ctx.beginPath(); ctx.arc(x, y, 14, 0, TAU); ctx.fill();
 }
 function render() {
-  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(ground, 0, 0);
   ctx.setTransform(S * DPR, 0, 0, S * DPR, 0, 0);
-  drawDuck();
-  for (const t of tracks) if (!t.live || t.pts.length > 2) drawTrack(t);
-  const list = items.map(i => ({ y: i.y, f: () => drawItem(i) }));
+  const list = [], edge = cam - EDGE();
+  for (const i of items) list.push({ y: i.y, f: () => drawItem(i) });
   for (const h of hills) list.push({ y: h.y, f: () => drawHill(h) });
-  for (const t of tracks) if (!t.leaving) for (const run of bridges(t)) {
-    drawBridge(t, run, false);
-    list.push({ y: Math.max(t.pts[run[0]].y, t.pts[run[1]].y) + 9, f: () => drawBridge(t, run, true) });
+  for (const t of tracks) if (!t.leaving) {
+    for (const run of bridges(t)) list.push({ y: Math.max(t.pts[run[0]].y, t.pts[run[1]].y) + 9, run, t, f: () => drawBridge(t, run, true) });
+    if (t.train) for (const c of cars(t)) list.push({ y: c.y + 6, f: () => drawCar(t, c) });
   }
-  for (const t of tracks) if (t.train && !t.leaving) for (const c of cars(t)) list.push({ y: c.y + 6, f: () => drawCar(t, c) });
-  list.sort((a, b) => a.y - b.y).forEach(d => d.f());
+  list.sort((a, b) => a.y - b.y);
+  drawSky();
+  for (const d of list) if (d.y < edge && !d.run) d.f(); // sinking behind the horizon
+  drawLand();
+  for (const r of rivers) drawDuck(r);
+  for (const t of tracks) if (!t.live || t.pts.length > 2) drawTrack(t);
+  drawHaze();
+  for (const d of list) if (d.run) drawBridge(d.t, d.run, false);
+  for (const d of list) if (d.y >= edge) d.f();
   const dusk = (festival ? 1 : clamp((laid / FEST_LENGTH - .55) / .4, 0, 1)) * (1 - night); // evening creeps in
   if (dusk > 0) { ctx.globalCompositeOperation = 'multiply'; ctx.fillStyle = mix('#ffffff', '#ffc0a0', dusk); ctx.fillRect(0, 0, W, H); ctx.globalCompositeOperation = 'source-over'; }
   if (night > 0) {
     ctx.globalCompositeOperation = 'multiply'; ctx.fillStyle = mix('#ffffff', '#6a6cc0', night); ctx.fillRect(0, 0, W, H);
     ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = night;
-    for (const i of items) if (!i.gone && !i.from && now - i.born > .5 && KIND[i.kind].r > 15) ctx.drawImage(sprite(i.kind, i.v, true), i.x - SPR.w / 2, i.y - SPR.up, SPR.w, SPR.up + SPR.down);
+    for (const i of items) if (!i.gone && !i.from && now - i.born > .5 && KIND[i.kind].r > 15) { const p = proj(i.x, i.y), k = p.k; if (p.d < EDGE()) ctx.drawImage(sprite(i.kind, i.v, true), p.x - SPR.w / 2 * k, p.y - SPR.up * k, SPR.w * k, (SPR.up + SPR.down) * k); }
     for (const t of tracks) if (t.train && !t.leaving && now - t.train.born > 1.2) cars(t).forEach(c => {
-      if (!hills.some(h => inHill(h, c))) ctx.drawImage(carSprite(t.train.col, carPart(t.train, c.i), c.a, true, true), c.x - CAR_BOX / 2, c.y - CAR_BOX * .62 - hopLift(t.train, c.i), CAR_BOX, CAR_BOX);
+      const p = c.p, k = p.k; if (p.d < EDGE() && !hills.some(h => hides(h, p))) ctx.drawImage(carSprite(t.train.col, carPart(t.train, c.i), c.a, true, p.f, true), p.x - CAR_BOX / 2 * k, p.y - (CAR_BOX * .62 + hopLift(t.train, c.i)) * k, CAR_BOX * k, CAR_BOX * k);
     });
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'lighter';
     for (const t of tracks) if (t.train && !t.leaving) {
-      const c = cars(t)[0]; if (hills.some(h => inHill(h, c))) continue;
-      const x = c.x + Math.cos(c.a) * 34, y = c.y - 6 + Math.sin(c.a) * 34, g = ctx.createRadialGradient(x, y, 2, x, y, 42);
-      g.addColorStop(0, `rgba(255,220,120,${.6 * night})`); g.addColorStop(1, 'rgba(255,220,120,0)'); ctx.fillStyle = g; ctx.fillRect(x - 42, y - 42, 84, 84);
+      const c = cars(t)[0], q = c.p; if (q.d > EDGE() || hills.some(h => hides(h, q))) continue;
+      const e = proj(c.x + Math.cos(c.a) * 34, c.y + Math.sin(c.a) * 34), x = e.x, y = e.y - 6 * e.k, R = 42 * e.k, g = ctx.createRadialGradient(x, y, 2, x, y, R);
+      g.addColorStop(0, `rgba(255,220,120,${.6 * night})`); g.addColorStop(1, 'rgba(255,220,120,0)'); ctx.fillStyle = g; ctx.fillRect(x - R, y - R, 2 * R, 2 * R);
     }
     ctx.globalCompositeOperation = 'source-over';
   }
   parts.forEach(drawPart);
   for (const s of strokes.values()) {
-    const g = ctx.createRadialGradient(s.raw.x, s.raw.y, 2, s.raw.x, s.raw.y, 34);
-    g.addColorStop(0, '#fff6c0'); g.addColorStop(1, '#fff6c000'); ctx.fillStyle = g; ctx.fillRect(s.raw.x - 34, s.raw.y - 34, 68, 68);
+    const g = ctx.createRadialGradient(s.at.x, s.at.y, 2, s.at.x, s.at.y, 34);
+    g.addColorStop(0, '#fff6c0'); g.addColorStop(1, '#fff6c000'); ctx.fillStyle = g; ctx.fillRect(s.at.x - 34, s.at.y - 34, 68, 68);
   }
   drawSun(); drawHint();
 }
@@ -819,40 +656,6 @@ function frame(ms) {
   const t = ms / 1000, dt = Math.min(.05, t - last || 0); last = t; now += dt;
   update(dt); render(); requestAnimationFrame(frame);
 }
-
-/* ---------- sound: everything is synthesised ---------- */
-const sfx = (() => {
-  let ac, out, muted = false; const lastAt = {};
-  try { muted = localStorage.getItem('trainwall-muted') === '1'; } catch {}
-  const wake = () => {
-    if (!ac) {
-      const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
-      ac = new AC(); out = ac.createGain(); out.gain.value = muted ? 0 : .5;
-      const c = ac.createDynamicsCompressor(); out.connect(c); c.connect(ac.destination);
-    }
-    if (ac.state !== 'running') ac.resume().catch(() => {});
-  };
-  const ok = (k, gap) => { if (!ac || ac.state !== 'running' || muted) return false; if (now - (lastAt[k] ?? -9) < gap) return false; lastAt[k] = now; return true; };
-  function tone(f, len, vol, type = 'sine', delay = 0, to) {
-    const t = ac.currentTime + delay, o = ac.createOscillator(), g = ac.createGain();
-    o.type = type; o.frequency.setValueAtTime(f, t); if (to) o.frequency.exponentialRampToValueAtTime(to, t + len);
-    g.gain.setValueAtTime(.0001, t); g.gain.linearRampToValueAtTime(vol, t + .012); g.gain.exponentialRampToValueAtTime(.0001, t + len);
-    o.connect(g); g.connect(out); o.start(t); o.stop(t + len + .02);
-  }
-  const SCALE = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24], hz = n => 261.6 * 2 ** (n / 12);
-  return {
-    wake, get muted() { return muted; },
-    toggle() { muted = !muted; wake(); if (out) out.gain.value = muted ? 0 : .5; try { localStorage.setItem('trainwall-muted', muted ? '1' : '0'); } catch {} },
-    note(h) { if (ok('note', .07)) { const f = hz(SCALE[clamp(Math.floor(h * SCALE.length), 0, 10)]); tone(f, .5, .16, 'triangle'); tone(f * 2, .3, .05); } },
-    pop() { if (ok('pop', .06)) tone(rnd(420, 560), .12, .12, 'sine', 0, 950); },
-    hop() { if (ok('hop', .1)) tone(300, .16, .1, 'triangle', 0, 620); },
-    boing() { if (ok('boing', .08)) { tone(240, .28, .2, 'triangle', 0, 520); tone(520, .2, .1, 'triangle', .1, 380); } },
-    toot(c, v = 1) { if (ok('toot', .25)) for (const [d, l] of [[0, .16], [.2, .42]]) for (const n of [0, 4, 7]) tone(hz(n + [0, 2, -3, 5, 7, -5][c]), l, .09 * v, 'triangle', d); },
-    quack() { if (ok('quack', .15)) for (const d of [0, .17]) tone(520, .13, .09, 'sawtooth', d, 300); },
-    boom() { if (ok('boom', .12)) { tone(150, .5, .25, 'sine', 0, 45); for (let i = 0; i < 4; i++) tone(rnd(900, 2200), .3, .03, 'triangle', .08 + i * .06); } },
-    jingle() { if (ok('jingle', 1)) [0, 4, 7, 12, 9, 12, 16, 19].forEach((n, i) => { tone(hz(n), .6, .16, 'triangle', i * .15); tone(hz(n - 12), .5, .08, 'sine', i * .15); }); },
-  };
-})();
 
 /* ---------- input ---------- */
 const pos = e => ({ x: e.clientX / S, y: e.clientY / S });
@@ -893,11 +696,10 @@ async function stayAwake() {
 }
 
 function newLand() {
-  strokes.clear(); tracks = []; items = []; parts = []; festival = 0; laid = 0; idle = 0;
-  duck = { s: rnd(100), hop: -9 };
-  newRiver(); buildRiver(); newHills(); paintGround();
-  for (let i = 0; i < 60 && items.length < 14; i++) { const k = pick(['tree', 'pine', 'flower']), x = rnd(W), y = rnd(H); if (free(k, x, y)) items.push({ kind: k, x, y, v: Math.floor(rnd(6)), born: now + rnd(.8), wob: -9, spin: 0 }); }
+  strokes.clear(); tracks = []; items = []; parts = []; rivers = []; hills = []; decor = []; festival = 0; laid = 0; idle = 0;
+  landY = cam - EDGE() * 1.2; nextRiver = landY + rnd(200, 500); nextHill = landY;
+  makeLand();
 }
-newRiver(); resize(); newLand();
+resize(); newLand();
 addEventListener('resize', resize);
 requestAnimationFrame(frame);
