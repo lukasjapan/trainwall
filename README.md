@@ -25,7 +25,7 @@ Museum in Ebina. All graphics, sounds and code here are our own.
 
 ## Code
 
-Plain HTML and canvas in `public/`, with no dependencies. `art.js` is how things look, `sound.js` is the jazz band and all sounds, `night.js` is the length of the day and the lights, `game.js` is the world and the rules. To run it, open `public/index.html`.
+Plain HTML and canvas in `public/`, with no dependencies. `art.js` is how things look, `sound.js` is the jazz band and all sounds, `night.js` is the length of the day and the lights, `game.js` is the world and the rules. To run it, open `public/index.html`. `app.webmanifest` and `icon.png` are for adding it to a home screen, where it opens full screen.
 
 ## Big screen and phones
 

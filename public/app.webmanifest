@@ -1,0 +1,13 @@
+{
+  "name": "trainwall",
+  "short_name": "trainwall",
+  "id": "/",
+  "start_url": "/",
+  "display": "fullscreen",
+  "background_color": "#9fd6ec",
+  "theme_color": "#9fd6ec",
+  "icons": [
+    { "src": "icon.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
