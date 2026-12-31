@@ -1,14 +1,13 @@
 'use strict';
 /* How long day and night last, and the lights after dark. */
-const FEST_LENGTH = 10000;  // track to lay before the night festival
-const DAY_TIME = 100;       // a day lasts at least this many seconds, however fast they draw
+const DAY_TIME = 150;       // seconds of day, whether they draw or not
 const FEST_TIME = 55;       // seconds of night
 const NIGHTFALL = 9;        // seconds for night to fall, and to lift again
 const EVENING = 14;         // seconds for the evening light to come or go
 
 let fall = NIGHTFALL;
-function switchNight() { // now, from a phone
-  fall = 2.5; if (festival) { festival = 0; laid = day = 0; } else startFestival();
+function switchNight() { // now; the timer starts again from the beginning
+  fall = 2.5; if (festival) { festival = 0; day = 0; } else startFestival();
 }
 function nextSeason() { fadeFrom = season; fadeAt = now; season = (season + 1) % 4; sfx.jingle(); }
 

@@ -16,7 +16,7 @@ Museum in Ebina. All graphics, sounds and code here are our own.
 - Every season has its own life (`nature.js`): blossom, butterflies, ducklings and a rainbow in spring; sailing boats, parasols, sunflowers and fireflies in summer; coloured leaves, pumpkins, mushrooms and geese in autumn; frozen lakes with skaters, snowmen, woolly hats and fairy lights in winter.
 - The buttons at the top left bring the next season and switch between day and night.
 - Houses, shops, a school, a castle and more appear as you build. They hop aside for new track.
-- The ring around the day and night button fills up as you draw: evening, then a night with fireworks, then the next season. A day lasts at least 100 seconds and a night about a minute (`DAY_TIME`, `FEST_TIME` and friends at the top of `night.js`).
+- The ring in the day and night button is a timer that always runs: it fills up once by day and once by night, then the next season comes. A tap on the button switches and starts the timer again. A day lasts 150 seconds and a night about a minute (`DAY_TIME`, `FEST_TIME` and friends at the top of `night.js`).
 - People walk, cycle, ride kick scooters and drive cars between the houses, and wait for passing trains (`folk.js`). Aeroplanes and helicopters fly over (`air.js`).
 - Tap trains, people, cars, aircraft, houses, mountains and the duck. Tap the grass to plant something.
 - A small jazz band plays along. Drawing plays the solo, new houses and trains fall in on the beat, and a bigger town brings in more of the band. The note button turns the music off.

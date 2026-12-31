@@ -23,7 +23,7 @@ const ROLL = .021;          // screen heights the land rolls per second
 
 /* ---------- state ---------- */
 let W = 1000, H = 1000, HZ = 880; // HZ: height of the horizon above the bottom edge, also the drum's radius
-let last = 0, night = 0, evening = 0, day = 0, festival = 0, laid = 0, idle = 0, cam = 0, landY = 0, nextRiver = 0, nextHill = 0;
+let last = 0, night = 0, evening = 0, day = 0, festival = 0, idle = 0, cam = 0, landY = 0, nextRiver = 0, nextHill = 0;
 let tracks = [], items = [], parts = [], rivers = [], hills = [], decor = [], growIn = 2, trainNo = 0;
 const strokes = new Map();
 
@@ -287,7 +287,7 @@ function endStroke(id) {
     const b = t.pts[t.pts.length - 1], d = Math.max(1, dist(a, b)), ux = t.pts.length > 1 ? (b.x - a.x) / d : 1, uy = t.pts.length > 1 ? (b.y - a.y) / d : 0;
     for (let i = 1; t.pts.length * STEP < MIN_TRACK + STEP; i++) t.pts.push({ x: b.x + ux * i * STEP, y: b.y + uy * i * STEP, born: now + i * .03 });
   }
-  t.live = false; laid += s.len;
+  t.live = false;
   // What is already on the ground stays exactly where it is; only the new piece bends to meet it
   let pts = t.pts, train = t.train, where = train && at(t, train.s), from = 0, joints = [];
   for (const e of [0, 1]) { // join on to other tracks
@@ -362,8 +362,8 @@ function firework(x, y) {
 }
 
 /* ---------- night festival, then the next season ---------- */
-const dayDone = () => festival ? 1 : clamp(Math.min(laid / FEST_LENGTH, day / DAY_TIME), 0, 1);
-function startFestival() { festival = FEST_TIME; laid = 0; sfx.jingle(); }
+const dayDone = () => festival ? 1 : clamp(day / DAY_TIME, 0, 1), ring = () => festival ? 1 - festival / FEST_TIME : dayDone();
+function startFestival() { festival = FEST_TIME; sfx.jingle(); }
 function stepFestival(dt) {
   day += dt;
   if (!festival && dayDone() >= 1 && !strokes.size) startFestival();
@@ -374,7 +374,7 @@ function stepFestival(dt) {
   festival = Math.max(0, festival - dt);
   night = Math.min(1, night + dt / fall); if (night === 1) fall = NIGHTFALL;
   if (festival > 3 && festival < FEST_TIME - NIGHTFALL && Math.floor(before / 2.4) !== Math.floor(festival / 2.4)) firework(rnd(.1, .9) * W, rnd(.08, .4) * H);
-  if (!festival) { nextSeason(); laid = day = 0; }
+  if (!festival) { nextSeason(); day = 0; }
 }
 
 /* ---------- update ---------- */
@@ -717,7 +717,7 @@ function holdButton(b, act) { // press and hold, so little hands do not wipe the
 }
 $('season').onclick = () => { nextSeason(); showButtons(); };
 $('sky').onclick = () => { switchNight(); showButtons(); };
-function showButtons() { document.body.dataset.season = season; $('sky').classList.toggle('night', !!festival); $('sky').style.setProperty('--day', Math.round(dayDone() * 100) + '%'); } // the ring fills up towards the night festival
+function showButtons() { document.body.dataset.season = season; $('sky').classList.toggle('night', !!festival); $('sky').style.setProperty('--day', (ring() * 100).toFixed(1) + '%'); } // the ring fills up once a day and once a night
 showButtons(); setInterval(showButtons, 500);
 let lock;
 async function stayAwake() {
@@ -726,7 +726,7 @@ async function stayAwake() {
 }
 
 function newLand() {
-  strokes.clear(); tracks = []; items = []; folk = []; parts = []; rivers = []; lakes = []; hills = []; decor = []; festival = 0; laid = day = 0; idle = 0;
+  strokes.clear(); tracks = []; items = []; folk = []; parts = []; rivers = []; lakes = []; hills = []; decor = []; festival = 0; day = 0; idle = 0;
   landY = cam - EDGE() * 1.2; nextRiver = landY + rnd(200, 500); nextHill = nextWood = landY; nextLake = landY + rnd(150, 350);
   makeLand();
 }

@@ -18,7 +18,7 @@
   button { width: 44px; height: 44px; padding: 10px; border: 0; border-radius: 50%; background: #fffaf0b8; color: #6b4a3a; touch-action: none; position: relative; }
   button svg { display: block; width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
   button:focus-visible { outline: 3px solid #6b4a3a; }
-  #sky::before { content: ""; position: absolute; inset: -4px; border-radius: 50%; background: conic-gradient(#f0932e var(--day, 0%), #fffaf099 0);
+  #sky::before { content: ""; position: absolute; inset: 0; border-radius: 50%; background: conic-gradient(#f0932e var(--day, 0%), #fffaf099 0);
     -webkit-mask: radial-gradient(closest-side, #0000 calc(100% - 5px), #000 calc(100% - 4px)); mask: radial-gradient(closest-side, #0000 calc(100% - 5px), #000 calc(100% - 4px)); }
   #mute.off .waves, #mute:not(.off) .cross, #music:not(.off) .cross { display: none; }
   #season g, #sky .day, #sky.night .moon { display: none; } #sky.night .day { display: inline; }
