@@ -19,12 +19,15 @@ const MAX_TRACK_TOTAL = 9000;
 const MAX_TRACKS = 12;
 const MAX_ITEMS = 260;
 const ROLL = .021;          // screen heights the land rolls per second
-const FEST_LENGTH = 3600;   // track to lay before the night festival
-const FEST_TIME = 17;
+const FEST_LENGTH = 10000;  // track to lay before the night festival
+const DAY_TIME = 100;       // a day lasts at least this many seconds, however fast they draw
+const FEST_TIME = 55;       // seconds of night
+const NIGHTFALL = 9;        // seconds for night to fall, and to lift again
+const EVENING = 14;         // seconds for the evening light to come or go
 
 /* ---------- state ---------- */
 let W = 1000, H = 1000, HZ = 880; // HZ: height of the horizon above the bottom edge, also the drum's radius
-let last = 0, night = 0, festival = 0, laid = 0, idle = 0, cam = 0, landY = 0, nextRiver = 0, nextHill = 0;
+let last = 0, night = 0, evening = 0, day = 0, festival = 0, laid = 0, idle = 0, cam = 0, landY = 0, nextRiver = 0, nextHill = 0;
 let tracks = [], items = [], parts = [], rivers = [], hills = [], decor = [], growIn = 2, trainNo = 0;
 const strokes = new Map();
 
@@ -300,7 +303,6 @@ function endStroke(id) {
   // Make room: the oldest railway packs up
   const live = () => tracks.filter(x => !x.live && !x.leaving);
   while (live().length > 1 && (live().length > MAX_TRACKS || live().reduce((a, x) => a + trackLen(x), 0) > MAX_TRACK_TOTAL)) live().find(x => x !== t).leaving = now;
-  if (laid >= FEST_LENGTH && !festival) startFestival();
 }
 function station(t, s) {
   const p = at(t, s), a = dirAt(t, s) + Math.PI / 2;
@@ -314,7 +316,6 @@ function fitTrain(t) { t.train.n = clamp(Math.floor(trackLen(t) * .42 / CAR), 1,
 
 /* ---------- touching things ---------- */
 function tap(p) { // p is a point on the screen
-  if (festival) { firework(p.x, p.y); return; }
   for (const t of tracks) if (t.train) for (const c of cars(t)) if (c.p.d < EDGE() && dist(p, c.p) < 30) {
     t.train.hop = now; t.train.boost = 2.5; sfx.toot(t.train.col); puff(c.x, c.y, 9); return;
   }
@@ -322,6 +323,7 @@ function tap(p) { // p is a point on the screen
   const hit = items.filter(i => !i.gone).map(i => ({ i, q: proj(i.x, i.y), k: KIND[i.kind] }))
     .filter(({ q, k }) => q.d < EDGE() && Math.abs(q.x - p.x) < (k.r + 6) * q.k && p.y < q.y + 10 && p.y > q.y - (k.h + 6) * q.k).sort((a, b) => b.q.y - a.q.y)[0];
   if (hit) { hit.i.wob = hit.i.boost = now; sparks({ x: hit.q.x, y: hit.q.y - hit.k.h * hit.q.k, k: hit.q.k }, 9); sfx.boing(); return; }
+  if (festival) { firework(p.x, p.y); return; }
   const w = unproj(p), hill = hills.find(h => hides(h, proj(w.x, w.y)));
   if (hill) { const q = proj(hill.x, hill.y); hill.wob = now; sparks({ x: q.x, y: q.y - HILL.h * q.k, k: q.k }, 9); sfx.boing(); return; }
   const kind = pick(['tree', 'pine', 'flower', 'flower']);
@@ -342,14 +344,19 @@ function firework(x, y) {
 }
 
 /* ---------- night festival, then the next season ---------- */
+const dayDone = () => festival ? 1 : clamp(Math.min(laid / FEST_LENGTH, day / DAY_TIME), 0, 1);
 function startFestival() { festival = FEST_TIME; laid = 0; sfx.jingle(); }
 function stepFestival(dt) {
-  if (!festival) { night = Math.max(0, night - dt / 2); return; }
+  day += dt;
+  if (!festival && dayDone() >= 1 && !strokes.size) startFestival();
+  const dusk = clamp((dayDone() - .6) / .35, 0, 1);
+  evening += clamp(dusk - evening, -dt / EVENING, dt / EVENING);
+  if (!festival) { night = Math.max(0, night - dt / NIGHTFALL); return; }
   const before = festival;
   festival = Math.max(0, festival - dt);
-  night = Math.min(1, night + dt / 2);
-  if (festival > 2.5 && festival < FEST_TIME - 2 && Math.floor(before / .65) !== Math.floor(festival / .65)) firework(rnd(.1, .9) * W, rnd(.1, .5) * H);
-  if (!festival) { season = (season + 1) % 4; sprites.clear(); sfx.jingle(); laid = 0; }
+  night = Math.min(1, night + dt / NIGHTFALL);
+  if (festival > 3 && festival < FEST_TIME - NIGHTFALL && Math.floor(before / 1.6) !== Math.floor(festival / 1.6)) firework(rnd(.1, .9) * W, rnd(.08, .4) * H);
+  if (!festival) { season = (season + 1) % 4; sprites.clear(); sfx.jingle(); laid = day = 0; }
 }
 
 /* ---------- update ---------- */
@@ -603,20 +610,84 @@ function drawHint() { // a hand shows what to do until someone joins in
   hand(4, '#6b4a3a'); hand(0, '#fffaf0'); ctx.restore(); ctx.globalAlpha = 1;
 }
 function drawSun() { // the ring fills up towards the night festival
-  const x = W / 2, y = 34, f = festival ? 1 : clamp(laid / FEST_LENGTH, 0, 1);
+  const x = W / 2, y = 34, f = dayDone();
   ctx.lineWidth = 6; ctx.lineCap = 'round';
   ctx.strokeStyle = '#fffaf099'; ctx.beginPath(); ctx.arc(x, y, 20, 0, TAU); ctx.stroke();
   if (f > 0) { ctx.strokeStyle = '#f0932e'; ctx.beginPath(); ctx.arc(x, y, 20, -TAU / 4, -TAU / 4 + TAU * f); ctx.stroke(); }
   ctx.fillStyle = night > .5 ? '#fff3b0' : '#ffd84f'; ctx.beginPath(); ctx.arc(x, y, 14, 0, TAU); ctx.fill();
 }
+/* ---------- lights at night ---------- */
+function shade(c) { ctx.globalCompositeOperation = 'multiply'; ctx.fillStyle = c; ctx.fillRect(0, 0, W, H); ctx.globalCompositeOperation = 'source-over'; }
+const glows = new Map();
+function glow(x, y, rx, ry, rgb, a) { // a soft pool of light
+  let c = glows.get(rgb);
+  if (!c) {
+    c = document.createElement('canvas'); c.width = c.height = 128;
+    const g = c.getContext('2d'), l = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+    for (const [at, v] of [[0, 1], [.2, .62], [.45, .25], [.7, .07], [1, 0]]) l.addColorStop(at, `rgba(${rgb},${v})`);
+    g.fillStyle = l; g.fillRect(0, 0, 128, 128); glows.set(rgb, c);
+  }
+  ctx.globalAlpha = clamp(a, 0, 1); ctx.drawImage(c, x - rx, y - ry, 2 * rx, 2 * ry);
+}
+const AMBER = '255,176,72', BULBS = ['255,110,90', '90,230,200', '255,200,80', '190,140,255', '110,180,255', '255,120,180'];
+const lamps = document.createElement('canvas'), lit = lamps.getContext('2d');
+function drawLights(list) {
+  // Lit windows go on a layer of their own, back to front, so whatever stands in front covers them
+  if (lamps.width !== canvas.width || lamps.height !== canvas.height) { lamps.width = canvas.width; lamps.height = canvas.height; }
+  lit.setTransform(1, 0, 0, 1, 0, 0); lit.clearRect(0, 0, lamps.width, lamps.height); lit.setTransform(S * DPR, 0, 0, S * DPR, 0, 0);
+  const put = (img, x, y, w, h, op) => { lit.globalCompositeOperation = op; lit.drawImage(img, x, y, w, h); }, halos = [], edge = EDGE();
+  for (const { item, hill, t, c } of list) {
+    if (item) {
+      const p = proj(item.x, item.y), k = p.k; if (p.d > edge || item.gone || item.from || now - item.born < .5 || p.x < -90 || p.x > W + 90) continue;
+      const box = [p.x - SPR.w / 2 * k, p.y - SPR.up * k, SPR.w * k, (SPR.up + SPR.down) * k];
+      put(sprite(item.kind, item.v, false), ...box, 'destination-out');
+      if (KIND[item.kind].r > 15) { put(sprite(item.kind, item.v, true), ...box, 'source-over'); halos.push({ p, item }); }
+    } else if (hill) {
+      const p = proj(hill.x, hill.y); if (p.d > edge) continue;
+      lit.globalCompositeOperation = 'destination-out'; lit.beginPath();
+      for (let i = -20; i <= 20; i++) { const h = HILL.h * (1 - Math.abs(i) / 20); lit.lineTo(p.x + Math.sign(i) * hillHalf(h) * p.k, p.y - h * p.k); }
+      lit.fill();
+    } else if (c && t.train && now - t.train.born > 1.2) {
+      const p = c.p, k = p.k; if (p.d > edge || hills.some(h => hides(h, p))) continue;
+      const box = [p.x - CAR_BOX / 2 * k, p.y - (CAR_BOX * .62 + hopLift(t.train, c.i)) * k, CAR_BOX * k, CAR_BOX * k], part = carPart(t.train, c.i);
+      put(carSprite(t.train.col, part, c.a, true, p.f), ...box, 'destination-out');
+      put(carSprite(t.train.col, part, c.a, true, p.f, true), ...box, 'source-over'); halos.push({ p, c });
+    }
+  }
+  ctx.globalAlpha = night; ctx.drawImage(lamps, 0, 0, W, H);
+  ctx.globalCompositeOperation = 'lighter';
+  for (const { p, item, c } of halos) {
+    const k = p.k, far = night * (.45 + .55 * p.f); // a crowded horizon should not burn out
+    if (c) {
+      glow(p.x, p.y, 44 * k, 30 * k, AMBER, .5 * far);
+      if (c.i) continue;
+      const cos = Math.cos(c.a), sin = Math.sin(c.a), at = (l, w) => proj(c.x + cos * l - sin * w, c.y + sin * l + cos * w);
+      const a = at(16, 0), e = at(150, 0), l = at(150, -42), r = at(150, 42), g = ctx.createLinearGradient(a.x, a.y, e.x, e.y);
+      g.addColorStop(0, 'rgba(255,238,170,.85)'); g.addColorStop(.4, 'rgba(255,232,150,.35)'); g.addColorStop(1, 'rgba(255,232,150,0)');
+      ctx.globalAlpha = night; ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(a.x, a.y - 6 * k); ctx.lineTo(l.x, l.y); ctx.lineTo(r.x, r.y); ctx.closePath(); ctx.fill();
+      glow(a.x, a.y - 6 * k, 26 * k, 26 * k, '255,240,190', night);
+      continue;
+    }
+    if (hills.some(h => hides(h, p))) continue;
+    const { r, h } = KIND[item.kind];
+    glow(p.x, p.y, r * 2.7 * k, r * 1.3 * k, AMBER, .75 * far); // on the ground
+    glow(p.x, p.y - h * .4 * k, r * 1.9 * k, h * .85 * k, AMBER, .42 * far); // around the walls
+    if (item.kind === 'ferris' || item.kind === 'carousel') for (let i = 0; i < 12; i++) {
+      const big = item.kind === 'ferris', a = i * TAU / 12 + now * (big ? .35 : .8);
+      glow(p.x + Math.cos(a) * (big ? 38 : 32) * k, p.y + (big ? -62 + Math.sin(a) * 38 : -36 + Math.sin(a) * 5) * k, 13 * k, 13 * k, BULBS[i % 6], night);
+    }
+  }
+  ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+}
+
 function render() {
   ctx.setTransform(S * DPR, 0, 0, S * DPR, 0, 0);
   const list = [], edge = cam - EDGE();
-  for (const i of items) list.push({ y: i.y, f: () => drawItem(i) });
-  for (const h of hills) list.push({ y: h.y, f: () => drawHill(h) });
+  for (const i of items) list.push({ y: i.y, item: i, f: () => drawItem(i) });
+  for (const h of hills) list.push({ y: h.y, hill: h, f: () => drawHill(h) });
   for (const t of tracks) if (!t.leaving) {
     for (const run of bridges(t)) list.push({ y: Math.max(t.pts[run[0]].y, t.pts[run[1]].y) + 9, run, t, f: () => drawBridge(t, run, true) });
-    if (t.train) for (const c of cars(t)) list.push({ y: c.y + 6, f: () => drawCar(t, c) });
+    if (t.train) for (const c of cars(t)) list.push({ y: c.y + 6, t, c, f: () => drawCar(t, c) });
   }
   list.sort((a, b) => a.y - b.y);
   drawSky();
@@ -627,24 +698,9 @@ function render() {
   drawHaze();
   for (const d of list) if (d.run) drawBridge(d.t, d.run, false);
   for (const d of list) if (d.y >= edge) d.f();
-  const dusk = (festival ? 1 : clamp((laid / FEST_LENGTH - .55) / .4, 0, 1)) * (1 - night); // evening creeps in
-  if (dusk > 0) { ctx.globalCompositeOperation = 'multiply'; ctx.fillStyle = mix('#ffffff', '#ffc0a0', dusk); ctx.fillRect(0, 0, W, H); ctx.globalCompositeOperation = 'source-over'; }
-  if (night > 0) {
-    ctx.globalCompositeOperation = 'multiply'; ctx.fillStyle = mix('#ffffff', '#6a6cc0', night); ctx.fillRect(0, 0, W, H);
-    ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = night;
-    for (const i of items) if (!i.gone && !i.from && now - i.born > .5 && KIND[i.kind].r > 15) { const p = proj(i.x, i.y), k = p.k; if (p.d < EDGE()) ctx.drawImage(sprite(i.kind, i.v, true), p.x - SPR.w / 2 * k, p.y - SPR.up * k, SPR.w * k, (SPR.up + SPR.down) * k); }
-    for (const t of tracks) if (t.train && !t.leaving && now - t.train.born > 1.2) cars(t).forEach(c => {
-      const p = c.p, k = p.k; if (p.d < EDGE() && !hills.some(h => hides(h, p))) ctx.drawImage(carSprite(t.train.col, carPart(t.train, c.i), c.a, true, p.f, true), p.x - CAR_BOX / 2 * k, p.y - (CAR_BOX * .62 + hopLift(t.train, c.i)) * k, CAR_BOX * k, CAR_BOX * k);
-    });
-    ctx.globalAlpha = 1;
-    ctx.globalCompositeOperation = 'lighter';
-    for (const t of tracks) if (t.train && !t.leaving) {
-      const c = cars(t)[0], q = c.p; if (q.d > EDGE() || hills.some(h => hides(h, q))) continue;
-      const e = proj(c.x + Math.cos(c.a) * 34, c.y + Math.sin(c.a) * 34), x = e.x, y = e.y - 6 * e.k, R = 42 * e.k, g = ctx.createRadialGradient(x, y, 2, x, y, R);
-      g.addColorStop(0, `rgba(255,220,120,${.6 * night})`); g.addColorStop(1, 'rgba(255,220,120,0)'); ctx.fillStyle = g; ctx.fillRect(x - R, y - R, 2 * R, 2 * R);
-    }
-    ctx.globalCompositeOperation = 'source-over';
-  }
+  const dusk = evening * (1 - night);
+  if (dusk > 0) shade(mix('#ffffff', '#ffc0a0', dusk));
+  if (night > 0) { shade(mix('#ffffff', '#4b50a0', night)); drawLights(list); }
   parts.forEach(drawPart);
   for (const s of strokes.values()) {
     const g = ctx.createRadialGradient(s.at.x, s.at.y, 2, s.at.x, s.at.y, 34);
@@ -696,7 +752,7 @@ async function stayAwake() {
 }
 
 function newLand() {
-  strokes.clear(); tracks = []; items = []; parts = []; rivers = []; hills = []; decor = []; festival = 0; laid = 0; idle = 0;
+  strokes.clear(); tracks = []; items = []; parts = []; rivers = []; hills = []; decor = []; festival = 0; laid = day = 0; idle = 0;
   landY = cam - EDGE() * 1.2; nextRiver = landY + rnd(200, 500); nextHill = landY;
   makeLand();
 }
