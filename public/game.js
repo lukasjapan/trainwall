@@ -678,7 +678,7 @@ for (const n of ['touchstart', 'touchmove', 'gesturestart', 'contextmenu', 'dblc
 
 const $ = id => document.getElementById(id);
 const showSound = () => { $('mute').classList.toggle('off', sfx.muted); $('ask').hidden = sfx.muted || sfx.ready; };
-$('mute').onclick = () => { sfx.muted || sfx.ready ? sfx.toggle() : sfx.wake(); showSound(); };
+$('mute').onclick = e => { !e.isTrusted || sfx.muted || sfx.ready ? sfx.toggle() : sfx.wake(); showSound(); };
 // Sound is on from the start, but a browser stays silent until this very screen was touched once
 sfx.wake(); setInterval(showSound, 300);
 for (const n of ['pointerup', 'keydown']) addEventListener(n, () => sfx.wake(), true);
