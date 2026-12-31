@@ -715,6 +715,7 @@ function holdButton(b, act) { // press and hold, so little hands do not wipe the
   b.addEventListener('keydown', e => { if (!e.repeat && (e.key === 'Enter' || e.key === ' ')) go(); });
   b.addEventListener('contextmenu', e => e.preventDefault());
 }
+$('reset').onclick = () => { newLand(); sfx.boing(); showButtons(); };
 $('season').onclick = () => { nextSeason(); showButtons(); };
 $('sky').onclick = () => { switchNight(); showButtons(); };
 function showButtons() { document.body.dataset.season = season; $('sky').classList.toggle('night', !!festival); $('sky').style.setProperty('--day', (ring() * 100).toFixed(1) + '%'); } // the ring fills up once a day and once a night

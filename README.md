@@ -20,7 +20,7 @@ Museum in Ebina. All graphics, sounds and code here are our own.
 - People walk, cycle, ride kick scooters and drive cars between the houses, and wait for passing trains (`folk.js`). Aeroplanes and helicopters fly over (`air.js`).
 - Tap trains, people, cars, aircraft, houses, mountains and the duck. Tap the grass to plant something.
 - A small jazz band plays along. Drawing plays the solo, new houses and trains fall in on the beat, and a bigger town brings in more of the band. The note button turns the music off.
-- Reload the page to start a new land.
+- The round arrow clears everything (tracks, trains, buildings) and starts a new land by day. The season stays.
 - To keep phones cool it paints 30 pictures a second, and 60 only while a finger draws.
 
 ## Code
