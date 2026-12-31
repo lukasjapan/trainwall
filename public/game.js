@@ -15,8 +15,8 @@ const canvas = document.getElementById('c');
 const ctx = canvas.getContext('2d');
 const STEP = 8;             // distance between track points
 const MIN_TRACK = 90;       // anything shorter counts as a tap
-const MAX_TRACK_TOTAL = 9000;
-const MAX_TRACKS = 12;
+const MAX_TRACK_TOTAL = 26000;
+const MAX_TRACKS = 40;
 const MAX_ITEMS = 260;
 const ROLL = .021;          // screen heights the land rolls per second
 
@@ -111,17 +111,19 @@ function resize() {
   S = Math.sqrt(w * h) / 1000; W = w / S; H = h / S; HZ = H - clamp(H * .13, 90, 150);
   sprites.clear(); carSprites.clear();
   if (W === oldW && H === oldH) return;
-  const kx = W / oldW, ky = H / oldH, fit = p => { p.x *= kx; p.y = cam + (p.y - cam) * ky; };
+  // A toolbar that comes or goes must not stretch the land; only turning the device does
+  const same = Math.abs(Math.log(W / oldW)) < .2 && Math.abs(Math.log(H / oldH)) < .2;
+  const kx = same ? 1 : W / oldW, ky = same ? 1 : H / oldH, dx = same ? (W - oldW) / 2 : 0, fit = p => { p.x = p.x * kx + dx; p.y = cam + (p.y - cam) * ky; };
   for (const id of [...strokes.keys()]) endStroke(id);
   items.forEach(i => { fit(i); i.from = null; }); hills.forEach(fit); decor.forEach(fit);
   rivers.forEach(r => { r.y = cam + (r.y - cam) * ky; r.pts.forEach(fit); });
   landY = cam + (landY - cam) * ky; nextRiver = cam + (nextRiver - cam) * ky; nextHill = cam + (nextHill - cam) * ky;
   for (const t of tracks) {
     const f = t.train ? t.train.s / trackLen(t) : 0;
-    t.pts.forEach(fit); setPoints(t, t.pts);
+    t.pts.forEach(fit); if (same) continue; setPoints(t, t.pts);
     if (t.train) { fitTrain(t); t.train.s = f * trackLen(t); }
   }
-  for (const t of tracks) for (const p of t.pts) shove(p);
+  if (!same) for (const t of tracks) for (const p of t.pts) shove(p);
 }
 
 /* ---------- track geometry ---------- */
@@ -134,18 +136,21 @@ function at(t, s) {
 }
 function dirAt(t, s) { const a = at(t, s - 9), b = at(t, s + 9); return Math.atan2(b.y - a.y, b.x - a.x); }
 
-function smooth(p, loop, passes) {
+function smooth(p, loop, passes, soft) { // moves only the points that soft(i) allows
   const n = p.length;
   for (let k = 0; k < passes; k++) {
     p = p.map((q, i) => {
-      if (!loop && (i === 0 || i === n - 1)) return q;
+      if (!soft(i) || (!loop && (i === 0 || i === n - 1))) return q;
       const a = p[(i + n - 1) % n], b = p[(i + 1) % n];
-      return { x: (a.x + 2 * q.x + b.x) / 4, y: (a.y + 2 * q.y + b.y) / 4, born: q.born };
+      return { ...q, x: (a.x + 2 * q.x + b.x) / 4, y: (a.y + 2 * q.y + b.y) / 4 };
     });
   }
   return p;
 }
-/* Evenly spaced points, so distance along the track is just index * STEP. */
+const filler = (a, b) => { // the points between two ends that are to be joined
+  const n = Math.max(1, Math.round(dist(a, b) / STEP));
+  return Array.from({ length: n - 1 }, (_, i) => ({ x: a.x + (b.x - a.x) * (i + 1) / n, y: a.y + (b.y - a.y) * (i + 1) / n, born: now }));
+};
 function setPoints(t, src) {
   const p = t.loop ? [...src, src[0]] : src;
   let total = 0;
@@ -252,7 +257,10 @@ function pull(s, slack) {
     const a = Math.atan2(s.raw.y - s.tip.y, s.raw.x - s.tip.x);
     s.tip = { x: s.tip.x + Math.cos(a) * STEP, y: s.tip.y + Math.sin(a) * STEP };
     const q = { ...s.tip, born: now }; q.wet = riverDist(q) < RIVER_R + 5;
-    pts.push(q); s.len += STEP; s.grow -= STEP;
+    pts.push(q); s.len += STEP;
+    for (let i = Math.max(1, pts.length - 7); i < pts.length - 1; i++) { // round it off right behind the finger, so nothing shifts later
+      const a = pts[i - 1], b = pts[i], c = pts[i + 1]; b.x = (a.x + 2 * b.x + c.x) / 4; b.y = (a.y + 2 * b.y + c.y) / 4;
+    } s.grow -= STEP;
     if (s.far > 20) shove(q);
     if (s.len === 160) { s.t.train = newTrain(3); s.t.train.s = 3 * CAR / 2; sfx.toot(s.t.train.col, .7); }
     if (pts.length % 3 === 0) puff(q.x, q.y, 1);
@@ -268,24 +276,30 @@ function endStroke(id) {
   let t = s.t;
   const a = t.pts[0], z = t.pts[t.pts.length - 1], ja = openEnd(a, t), jz = openEnd(z, t);
   const links = s.far > 22 && ja && jz && ja.q !== jz.q; // a short piece may still close a gap
-  if (s.len < MIN_TRACK && !links) {
-    tracks.splice(tracks.indexOf(t), 1);
-    if (s.far < 22) tap(s.down);
-    return;
+  if (s.len < MIN_TRACK && s.far < 22) { tracks.splice(tracks.indexOf(t), 1); tap(s.down); return; }
+  if (!links && t.pts.length * STEP < MIN_TRACK) { // too short for a train: lay the rest
+    const b = t.pts[t.pts.length - 1], d = Math.max(1, dist(a, b)), ux = t.pts.length > 1 ? (b.x - a.x) / d : 1, uy = t.pts.length > 1 ? (b.y - a.y) / d : 0;
+    for (let i = 1; t.pts.length * STEP < MIN_TRACK + STEP; i++) t.pts.push({ x: b.x + ux * i * STEP, y: b.y + uy * i * STEP, born: now + i * .03 });
   }
   t.live = false; laid += s.len;
-  let pts = t.pts, train = t.train, where = train && at(t, train.s);
+  // What is already on the ground stays exactly where it is; only the new piece bends to meet it
+  let pts = t.pts, train = t.train, where = train && at(t, train.s), from = 0, joints = [];
   for (const e of [0, 1]) { // join on to other tracks
-    const j = openEnd(pts[e ? pts.length - 1 : 0], t);
+    const end = pts[e ? pts.length - 1 : 0], j = openEnd(end, t);
     if (!j) continue;
     const other = (e === 0) === (j.e === 1) ? j.t.pts : [...j.t.pts].reverse();
-    pts = e ? [...pts, ...other] : [...other, ...pts];
+    if (e) { const f = filler(end, other[0]); pts = [...pts, ...f]; joints.push([from, pts.length, pts.length]); pts = [...pts, ...other]; }
+    else { const f = filler(other[other.length - 1], end), o = dist(other[other.length - 1], end) < 1 ? other.slice(0, -1) : other; from = o.length; pts = [...o, ...f, ...pts]; joints.push([from, pts.length, from]); }
     if (j.t.train) { if (train) puff(where.x, where.y, 14); train = j.t.train; where = at(j.t, train.s); }
     tracks.splice(tracks.indexOf(j.t), 1);
   }
-  const total = pts.length * STEP;
-  t.loop = total > 260 && dist(pts[0], pts[pts.length - 1]) < 55;
-  setPoints(t, smooth(pts, t.loop, 6));
+  const to = joints.length && joints[joints.length - 1][1] || pts.length, total = pts.length * STEP, last = pts.length;
+  t.loop = total > 260 && dist(pts[0], pts[last - 1]) < 55;
+  if (t.loop) pts = [...pts, ...filler(pts[last - 1], pts[0])];
+  const near = (i, j) => Math.abs(i - j) < 9 || (t.loop && Math.abs(i - j) > pts.length - 9);
+  const bends = [...joints.map(j => j[2]), ...(t.loop ? [0, last] : [])];
+  t.pts = smooth(pts, t.loop, 8, i => ((i >= from && i < to) || i >= last) && bends.some(j => near(i, j)));
+  for (const q of t.pts) q.wet = riverDist(q) < RIVER_R + 5;
   for (const p of t.pts) shove(p);
   t.train = train || newTrain(1);
   fitTrain(t);
@@ -295,9 +309,9 @@ function endStroke(id) {
   puff(s.tip.x, s.tip.y, 16); sfx.toot(t.train.col);
   if (!t.loop) { const half = t.train.n * CAR / 2 + 2; t.train.s = clamp(t.train.s, half, trackLen(t) - half); }
   if (t.loop) for (let i = 0; i < 24; i++) { const p = pick(t.pts); puff(p.x, p.y, 1); }
-  // Make room: the oldest railway packs up
-  const live = () => tracks.filter(x => !x.live && !x.leaving);
-  while (live().length > 1 && (live().length > MAX_TRACKS || live().reduce((a, x) => a + trackLen(x), 0) > MAX_TRACK_TOTAL)) live().find(x => x !== t).leaving = now;
+  // Far too much: the railway nearest the horizon packs up
+  const live = () => tracks.filter(x => !x.live && !x.leaving), nearest = x => x.pts.reduce((m, p) => Math.max(m, p.y), -1e9);
+  while (live().length > 1 && (live().length > MAX_TRACKS || live().reduce((a, x) => a + trackLen(x), 0) > MAX_TRACK_TOTAL)) live().filter(x => x !== t).reduce((a, x) => nearest(x) < nearest(a) ? x : a).leaving = now;
 }
 function station(t, s) {
   const p = at(t, s), a = dirAt(t, s) + Math.PI / 2;
@@ -663,8 +677,11 @@ for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) canvas.add
 for (const n of ['touchstart', 'touchmove', 'gesturestart', 'contextmenu', 'dblclick']) canvas.addEventListener(n, e => e.preventDefault(), { passive: false });
 
 const $ = id => document.getElementById(id);
-$('mute').classList.toggle('off', sfx.muted);
-$('mute').onclick = () => { sfx.toggle(); $('mute').classList.toggle('off', sfx.muted); };
+const showSound = () => { $('mute').classList.toggle('off', sfx.muted); $('ask').hidden = sfx.muted || sfx.ready; };
+$('mute').onclick = () => { sfx.muted || sfx.ready ? sfx.toggle() : sfx.wake(); showSound(); };
+// Sound is on from the start, but a browser stays silent until this very screen was touched once
+sfx.wake(); setInterval(showSound, 300);
+for (const n of ['pointerup', 'keydown']) addEventListener(n, () => sfx.wake(), true);
 if (document.documentElement.requestFullscreen) {
   $('full').hidden = false;
   $('full').onclick = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {});

@@ -264,10 +264,10 @@ function carSprite(col, part, a, lit, f, glow = false) {
 /* ---------- sound: everything is synthesised ---------- */
 const sfx = (() => {
   let ac, out, muted = false; const lastAt = {};
-  try { muted = localStorage.getItem('trainwall-muted') === '1'; } catch {}
   const wake = () => {
     if (!ac) {
       const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+      if (navigator.audioSession) navigator.audioSession.type = 'playback'; // iPad and iPhone: also with the silent switch on
       ac = new AC(); out = ac.createGain(); out.gain.value = muted ? 0 : .5;
       const c = ac.createDynamicsCompressor(); out.connect(c); c.connect(ac.destination);
     }
@@ -282,8 +282,8 @@ const sfx = (() => {
   }
   const SCALE = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24], hz = n => 261.6 * 2 ** (n / 12);
   return {
-    wake, get muted() { return muted; },
-    toggle() { muted = !muted; wake(); if (out) out.gain.value = muted ? 0 : .5; try { localStorage.setItem('trainwall-muted', muted ? '1' : '0'); } catch {} },
+    wake, get muted() { return muted; }, get ready() { return !!ac && ac.state === 'running'; },
+    toggle() { muted = !muted; wake(); if (out) out.gain.value = muted ? 0 : .5; },
     note(h) { if (ok('note', .07)) { const f = hz(SCALE[clamp(Math.floor(h * SCALE.length), 0, 10)]); tone(f, .5, .16, 'triangle'); tone(f * 2, .3, .05); } },
     pop() { if (ok('pop', .06)) tone(rnd(420, 560), .12, .12, 'sine', 0, 950); },
     hop() { if (ok('hop', .1)) tone(300, .16, .1, 'triangle', 0, 620); },
