@@ -115,7 +115,7 @@ function resize() {
   const same = Math.abs(Math.log(W / oldW)) < .2 && Math.abs(Math.log(H / oldH)) < .2;
   const kx = same ? 1 : W / oldW, ky = same ? 1 : H / oldH, dx = same ? (W - oldW) / 2 : 0, fit = p => { p.x = p.x * kx + dx; p.y = cam + (p.y - cam) * ky; };
   for (const id of [...strokes.keys()]) endStroke(id);
-  items.forEach(i => { fit(i); i.from = null; }); hills.forEach(fit); decor.forEach(fit);
+  items.forEach(i => { fit(i); i.from = null; }); hills.forEach(fit); decor.forEach(fit); folk.forEach(f => { fit(f); f.to = null; f.home = false; });
   rivers.forEach(r => { r.y = cam + (r.y - cam) * ky; r.pts.forEach(fit); });
   landY = cam + (landY - cam) * ky; nextRiver = cam + (nextRiver - cam) * ky; nextHill = cam + (nextHill - cam) * ky;
   for (const t of tracks) {
@@ -325,9 +325,11 @@ function fitTrain(t) { t.train.n = clamp(Math.floor(trackLen(t) * .42 / CAR), 1,
 
 /* ---------- touching things ---------- */
 function tap(p) { // p is a point on the screen
+  const flyer = airAt(p); if (flyer) { airTrick(flyer); return; }
   for (const t of tracks) if (t.train) for (const c of cars(t)) if (c.p.d < EDGE() && dist(p, c.p) < 30) {
     t.train.hop = now; t.train.boost = 2.5; sfx.toot(t.train.col); puff(c.x, c.y, 9); return;
   }
+  const who = folkAt(p); if (who) { greet(who); return; }
   for (const r of rivers) if (r.duck.p && dist(p, r.duck.p) < 34) { r.duck.hop = now; sfx.quack(); sparks(r.duck.p, 9); return; }
   const hit = items.filter(i => !i.gone).map(i => ({ i, q: proj(i.x, i.y), k: KIND[i.kind] }))
     .filter(({ q, k }) => q.d < EDGE() && Math.abs(q.x - p.x) < (k.r + 6) * q.k && p.y < q.y + 10 && p.y > q.y - (k.h + 6) * q.k).sort((a, b) => b.q.y - a.q.y)[0];
@@ -411,7 +413,7 @@ function update(dt) {
   cam += H * ROLL * dt;
   makeLand(); dropLand();
   for (const s of strokes.values()) { s.raw = unproj(s.at); pull(s, 12); } // a still finger keeps laying track as the land rolls
-  stepFestival(dt);
+  stepFestival(dt); stepFolk(dt); stepAir(dt);
   for (const t of [...tracks]) {
     if (t.train) stepTrain(t, dt);
     if (t.leaving && now - t.leaving > 1.4) tracks.splice(tracks.indexOf(t), 1);
@@ -629,6 +631,7 @@ function render() {
   ctx.setTransform(S * DPR, 0, 0, S * DPR, 0, 0);
   const list = [], edge = cam - EDGE();
   for (const i of items) list.push({ y: i.y, item: i, f: () => drawItem(i) });
+  for (const p of folk) list.push({ y: p.y, f: () => drawFolk(p) });
   for (const h of hills) list.push({ y: h.y, hill: h, f: () => drawHill(h) });
   for (const t of tracks) if (!t.leaving) {
     for (const run of bridges(t)) list.push({ y: Math.max(t.pts[run[0]].y, t.pts[run[1]].y) + 9, run, t, f: () => drawBridge(t, run, true) });
@@ -643,9 +646,10 @@ function render() {
   drawHaze();
   for (const d of list) if (d.run) drawBridge(d.t, d.run, false);
   for (const d of list) if (d.y >= edge) d.f();
+  drawAir();
   const dusk = evening * (1 - night);
   if (dusk > 0) shade(mix('#ffffff', '#ffc0a0', dusk));
-  if (night > 0) { shade(mix('#ffffff', '#6066b0', night)); drawLights(list); }
+  if (night > 0) { shade(mix('#ffffff', '#6066b0', night)); drawLights(list); drawAirLights(); }
   parts.forEach(drawPart);
   for (const s of strokes.values()) {
     const g = ctx.createRadialGradient(s.at.x, s.at.y, 2, s.at.x, s.at.y, 34);
@@ -703,7 +707,7 @@ async function stayAwake() {
 }
 
 function newLand() {
-  strokes.clear(); tracks = []; items = []; parts = []; rivers = []; hills = []; decor = []; festival = 0; laid = day = 0; idle = 0;
+  strokes.clear(); tracks = []; items = []; folk = []; parts = []; rivers = []; hills = []; decor = []; festival = 0; laid = day = 0; idle = 0;
   landY = cam - EDGE() * 1.2; nextRiver = landY + rnd(200, 500); nextHill = landY;
   makeLand();
 }
