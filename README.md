@@ -20,3 +20,13 @@ Museum in Ebina. All graphics, sounds and code here are our own.
 ## Code
 
 Plain HTML and canvas in `public/`, with no dependencies. `art.js` is how things look and sound, `night.js` is the length of the day and the lights, `game.js` is the world and the rules. To run it, open `public/index.html`.
+
+## Big screen and phones
+
+Open the page on the big screen first: it finds no other game in the house and simply starts. Every further device on
+the same Wi-Fi is asked whether to **draw from here** (the phone becomes a pad, a small map of the big screen),
+**watch**, or **start here instead**. The latest screen wins, and connected devices move over to it.
+
+`public/link.js` does this over WebRTC. The public [PeerJS](https://peerjs.com/) server passes on the handshake; drawing
+and video go directly between the devices. The shared id is a hash of a fixed secret and the home internet address, so
+it does not work across mobile data, a VPN or iCloud Private Relay. If the server is out of reach, the game runs alone.

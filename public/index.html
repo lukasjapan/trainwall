@@ -11,7 +11,7 @@
 <style>
   html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; background: #9fd6ec; }
   body { position: fixed; inset: 0; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
-  canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: pointer; }
+  body > canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: pointer; }
   .btns { position: absolute; top: max(10px, env(safe-area-inset-top)); display: flex; gap: 8px; }
   #left { left: max(10px, env(safe-area-inset-left)); }
   #right { right: max(10px, env(safe-area-inset-right)); }
@@ -21,6 +21,31 @@
   #reset::after { content: ""; position: absolute; inset: 0; border-radius: 50%; border: 4px solid #f2705c; opacity: 0; transform: scale(.6); }
   #reset.hold::after { opacity: 1; transform: scale(1.35); transition: transform 1s linear, opacity .1s; }
   #mute.off .waves, #mute:not(.off) .cross { display: none; }
+  #dots { display: flex; gap: 6px; align-items: center; pointer-events: none; }
+  #dots i { width: 14px; height: 14px; border-radius: 50%; border: 3px solid #fffaf0; }
+  .page { position: absolute; inset: 0; display: none; box-sizing: border-box; font: 17px/1.4 ui-rounded, system-ui, sans-serif; color: #4a3328;
+    padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); }
+  body[data-mode=menu] #menu, body[data-mode=control] #control, body[data-mode=watch] #watch { display: flex; }
+  body[data-mode=control] > canvas, body[data-mode=watch] > canvas, body:not([data-mode=host]) > .btns { display: none; }
+  #menu { align-items: center; justify-content: center; background: #4a332866; overflow: auto; }
+  .card { background: #fffaf0; border-radius: 28px; padding: 24px; width: min(400px, 100%); box-sizing: border-box; margin: auto; text-align: center; }
+  .card h1 { font-size: 23px; line-height: 1.25; margin: 0 0 4px; } .card p { margin: 0 0 18px; }
+  .wide { width: 100%; height: auto; min-height: 56px; border-radius: 18px; margin-top: 10px; padding: 10px 16px; font: inherit; background: #efe3cf; color: #4a3328; cursor: pointer; }
+  .wide b, .wide span { display: block; } .wide span { font-size: 14px; }
+  .wide.first { background: #b8402b; color: #fff; }
+  #control { background: #3b2d3f; gap: 12px; flex-direction: row; }
+  #field { flex: 1; min-width: 0; min-height: 0; display: flex; align-items: center; justify-content: center; position: relative; }
+  #pad { position: static; inset: auto; width: auto; height: auto; border-radius: 18px; }
+  #tools { display: flex; flex-direction: column; justify-content: space-between; gap: 8px; }
+  #tools button { width: 72px; height: 58px; flex: 0 1 58px; min-height: 44px; padding: 4px; border-radius: 16px; background: #fffaf0; color: #4a3328; font: 13px/1.1 ui-rounded, system-ui, sans-serif; }
+  #tools button svg { margin: 0 auto 2px; } #tools #do-night.on { background: #ffe27a; }
+  #tools #do-land.hold { background: #f2a08f; transition: background 1s linear; } #do-sound.off svg { opacity: .3; }
+  #turn { position: absolute; bottom: 0; left: 0; right: 0; text-align: center; color: #fffaf0; margin: 0; }
+  @media (orientation: portrait) { #control { flex-direction: column; } #tools { flex-direction: row; } #tools button { flex: 1 1 0; width: 0; } }
+  #watch { background: #3b2d3f; padding: 0; } #video { width: 100%; height: 100%; object-fit: contain; }
+  #unwatch { position: absolute; top: max(10px, env(safe-area-inset-top)); left: max(10px, env(safe-area-inset-left)); }
+  #hold { position: absolute; inset: 0; display: flex; align-items: center; padding: 16px; background: #3b2d3fcc; font: 17px/1.4 ui-rounded, system-ui, sans-serif; color: #4a3328; }
+  body[data-mode=host] #hold, body[data-mode=menu] #hold { display: none; }
   [hidden] { display: none !important; }
 </style>
 </head>
@@ -28,13 +53,33 @@
 <canvas id="c" aria-label="Draw train tracks with your fingers and a town grows around them"></canvas>
 <div class="btns" id="left">
   <button id="reset" aria-label="New land (press and hold)" title="New land (press and hold)"><svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.6-5.9M4 4v5h5"/></svg></button>
+  <div id="dots" aria-hidden="true"></div>
 </div>
 <div class="btns" id="right">
   <button id="full" aria-label="Full screen" title="Full screen" hidden><svg viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button>
   <button id="mute" aria-label="Sound on or off" title="Sound"><svg viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 18.500v-13L7.500 9.500z"/><path class="waves" d="M15.500 9a4 4 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11"/><path class="cross" d="M16 10l4.500 4.500M20.500 10L16 14.500"/></svg></button>
 </div>
+<div class="page" id="control">
+  <div id="field"><canvas id="pad" aria-label="Draw here. The track appears on the big screen."></canvas><p id="turn" hidden>Turn the phone sideways for a bigger area</p></div>
+  <div id="tools">
+    <button id="do-night"><svg viewBox="0 0 24 24"><path d="M19 14.500A8 8 0 0 1 9.500 5a7.500 7.500 0 1 0 9.500 9.500z"/></svg><span>Night</span></button>
+    <button id="do-season"><svg viewBox="0 0 24 24"><path d="M5 19C5 9 11 5 20 4c0 10-5 15-13 13M5 20c2-5 5-8 9-10"/></svg>Season</button>
+    <button id="do-sound"><svg viewBox="0 0 24 24"><path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500zM15.500 9a4 4 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11"/></svg>Sound</button>
+    <button id="do-land" title="Press and hold"><svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.600-5.900M4 4v5h5"/></svg>New (hold)</button>
+    <button id="leave"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>Menu</button>
+  </div>
+</div>
+<div class="page" id="watch"><video id="video" autoplay muted playsinline></video><button id="unwatch" aria-label="Menu" title="Menu"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+<div id="hold" hidden><div class="card"><p id="hold-text" role="status"></p><button class="wide" id="hold-menu">Menu</button></div></div>
+<div class="page" id="menu"><div class="card">
+  <h1 id="menu-title"></h1><p id="menu-text"></p>
+  <button class="wide first" id="go-control"><b>Draw from here</b><span>This device becomes a drawing pad</span></button>
+  <button class="wide" id="go-watch"><b>Watch</b><span>See the big screen here</span></button>
+  <button class="wide" id="go-host"><b>Start here instead</b><span>Stops the other game. Connected devices move here.</span></button>
+</div></div>
 <script src="art.js"></script>
 <script src="night.js"></script>
 <script src="game.js"></script>
+<script src="link.js"></script>
 </body>
 </html>

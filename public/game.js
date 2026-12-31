@@ -346,12 +346,12 @@ function stepFestival(dt) {
   if (!festival && dayDone() >= 1 && !strokes.size) startFestival();
   const dusk = clamp((dayDone() - .6) / .35, 0, 1);
   evening += clamp(dusk - evening, -dt / EVENING, dt / EVENING);
-  if (!festival) { night = Math.max(0, night - dt / NIGHTFALL); return; }
+  if (!festival) { night = Math.max(0, night - dt / fall); if (!night) fall = NIGHTFALL; return; }
   const before = festival;
   festival = Math.max(0, festival - dt);
-  night = Math.min(1, night + dt / NIGHTFALL);
+  night = Math.min(1, night + dt / fall); if (night === 1) fall = NIGHTFALL;
   if (festival > 3 && festival < FEST_TIME - NIGHTFALL && Math.floor(before / 1.6) !== Math.floor(festival / 1.6)) firework(rnd(.1, .9) * W, rnd(.08, .4) * H);
-  if (!festival) { season = (season + 1) % 4; sprites.clear(); sfx.jingle(); laid = day = 0; }
+  if (!festival) { nextSeason(); laid = day = 0; }
 }
 
 /* ---------- update ---------- */
@@ -637,12 +637,14 @@ function render() {
     const g = ctx.createRadialGradient(s.at.x, s.at.y, 2, s.at.x, s.at.y, 34);
     g.addColorStop(0, '#fff6c0'); g.addColorStop(1, '#fff6c000'); ctx.fillStyle = g; ctx.fillRect(s.at.x - 34, s.at.y - 34, 68, 68);
   }
-  drawSun(); drawHint();
+  drawSun(); drawHint(); drawCursors();
 }
 function frame(ms) {
   const t = ms / 1000, dt = Math.min(.05, t - last || 0); last = t; now += dt;
-  update(dt); render(); requestAnimationFrame(frame);
+  update(dt); render(); loop = requestAnimationFrame(frame);
 }
+let loop = 0;
+function runGame(on) { cancelAnimationFrame(loop); loop = 0; if (on) loop = requestAnimationFrame(frame); else for (const k of [...strokes.keys()]) endStroke(k); }
 
 /* ---------- input ---------- */
 const pos = e => ({ x: e.clientX / S, y: e.clientY / S });
@@ -667,15 +669,16 @@ if (document.documentElement.requestFullscreen) {
   $('full').hidden = false;
   $('full').onclick = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {});
 }
-{ // press and hold, so little hands do not wipe the town by accident
-  const b = $('reset'); let timer;
+function holdButton(b, act) { // press and hold, so little hands do not wipe the town by accident
+  let timer;
   const stop = () => { clearTimeout(timer); b.classList.remove('hold'); };
-  const go = () => { stop(); b.classList.add('hold'); timer = setTimeout(() => { stop(); newLand(); }, 1000); };
+  const go = () => { stop(); b.classList.add('hold'); timer = setTimeout(() => { stop(); act(); }, 1000); };
   b.addEventListener('pointerdown', go);
   for (const n of ['pointerup', 'pointerleave', 'pointercancel', 'blur', 'keyup']) b.addEventListener(n, stop);
   b.addEventListener('keydown', e => { if (!e.repeat && (e.key === 'Enter' || e.key === ' ')) go(); });
   b.addEventListener('contextmenu', e => e.preventDefault());
 }
+holdButton($('reset'), newLand);
 let lock;
 async function stayAwake() {
   if (lock || !navigator.wakeLock) return;
@@ -688,5 +691,4 @@ function newLand() {
   makeLand();
 }
 resize(); newLand();
-addEventListener('resize', resize);
-requestAnimationFrame(frame);
+addEventListener('resize', resize); // link.js starts the game

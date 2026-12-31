@@ -6,6 +6,12 @@ const FEST_TIME = 55;       // seconds of night
 const NIGHTFALL = 9;        // seconds for night to fall, and to lift again
 const EVENING = 14;         // seconds for the evening light to come or go
 
+let fall = NIGHTFALL;
+function switchNight() { // now, from a phone
+  fall = 2.5; if (festival) { festival = 0; laid = day = 0; } else startFestival();
+}
+function nextSeason() { season = (season + 1) % 4; sprites.clear(); sfx.jingle(); }
+
 /* ---------- lights at night ---------- */
 function shade(c) { ctx.globalCompositeOperation = 'multiply'; ctx.fillStyle = c; ctx.fillRect(0, 0, W, H); ctx.globalCompositeOperation = 'source-over'; }
 const glows = new Map();
