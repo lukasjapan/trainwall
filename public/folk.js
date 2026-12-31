@@ -1,7 +1,7 @@
 'use strict';
-/* People on foot, on bicycles and on kick scooters. They come out of the houses, look around and go in again. */
-const MAX_FOLK = 26;
-const SPEED = { walk: 15, scoot: 36, bike: 48 };
+/* People on foot, on bicycles, on kick scooters and in cars. They come out of the houses, look around and go in again. */
+const MAX_FOLK = 32;
+const SPEED = { walk: 15, scoot: 36, bike: 48, car: 60 };
 const SKIN = ['#f3c9a5', '#e0a97e', '#b97f56', '#8a5a3c'], HAIR = ['#3a2a24', '#6b4530', '#c08a45', '#2b2b33', '#a9a29c'];
 let folk = [], folkIn = 0;
 
@@ -24,8 +24,8 @@ function addFolk() {
   if (!near.length || folk.length >= Math.min(MAX_FOLK, 1 + near.length * .9)) return;
   const at = doorOf(pick(near));
   if (tracks.some(t => t.pts.some(p => dist(p, at) < 18)) || riverDist(at) < RIVER_R + 9) return;
-  const ride = Math.random(), kind = ride < .4 ? 'walk' : ride < .7 ? 'bike' : 'scoot';
-  folk.push({ ...at, kind, kid: Math.random() < .35, top: pick(ROOFS), legs: pick(['#4a5a78', '#6b4f45', '#3f6f6a', '#5a4a70']), skin: pick(SKIN), hair: pick(HAIR), hat: Math.random() < .3 && pick(ROOFS),
+  const ride = Math.random(), kind = ride < .33 ? 'walk' : ride < .56 ? 'bike' : ride < .75 ? 'scoot' : 'car';
+  folk.push({ ...at, kind, model: Math.floor(rnd(3)), kid: kind !== 'car' && Math.random() < .35, top: pick(ROOFS), legs: pick(['#4a5a78', '#6b4f45', '#3f6f6a', '#5a4a70']), skin: pick(SKIN), hair: pick(HAIR), hat: Math.random() < .3 && pick(ROOFS),
     paint: pick(ROOFS), to: null, home: false, wait: rnd(.2, .8), step: rnd(TAU), face: 1, v: 0, born: now, gone: 0, hop: -9, trips: Math.floor(rnd(3, 8)) });
 }
 function whereTo(f) {
@@ -33,7 +33,7 @@ function whereTo(f) {
     for (const i of items.filter(i => isHome(i) && dist(i, f) < 260).sort((a, b) => dist(a, f) - dist(b, f)).slice(0, 5)) if (clearWay(f, doorOf(i))) { f.home = true; return doorOf(i); }
   }
   for (let k = 0; k < 10; k++) {
-    const a = rnd(TAU), d = rnd(50, f.kind === 'walk' ? 150 : 300), b = { x: f.x + Math.cos(a) * d, y: f.y + Math.sin(a) * d * .7 };
+    const a = rnd(TAU), d = rnd(50, f.kind === 'walk' ? 150 : 300), b = { x: f.x + Math.cos(a) * d, y: f.y + Math.sin(a) * d * (f.kind === 'car' ? .4 : .7) };
     if (b.x > 10 && b.x < W - 10 && b.y < cam - 12 && clearWay(f, b)) return b;
   }
   return null;
@@ -62,7 +62,30 @@ function stepFolk(dt) {
 const folkAt = p => folk.find(f => { const q = proj(f.x, f.y); return !f.gone && q.d < EDGE() && Math.hypot(p.x - q.x, p.y - q.y + 13 * q.k) < 19; });
 function greet(f) {
   f.hop = now; const q = proj(f.x, f.y); sparks({ x: q.x, y: q.y - 24 * q.k, k: q.k }, 6);
-  if (f.kind === 'walk') sfx.hop(); else { sfx.note(.88); setTimeout(() => sfx.note(.88), 130); } // ring ring
+  if (f.kind === 'walk') sfx.hop(); else if (f.kind === 'car') sfx.honk(); else { sfx.note(.88); setTimeout(() => sfx.note(.88), 130); } // ring ring
+}
+
+/* A small car from the side, driving to the right: hatchback, van or pickup */
+function drawAuto(f) {
+  const glass = night > .5 ? '#ffe27a' : '#6fa9c4', dark = mix(f.paint, '#3a2a50', .2), jolt = f.v > 3 ? Math.sin(f.step * 5) * .25 : 0;
+  ctx.save(); ctx.translate(0, jolt);
+  if (f.model === 1) { // van
+    ctx.beginPath(); ctx.roundRect(-14, -15, 25, 12.5, [3, 5, 1, 2]); ctx.fillStyle = f.paint; ctx.fill(); rr(ctx, 4, -8.5, 10, 6, [1, 3, 2, 1], f.paint);
+    poly(ctx, glass, [5, -12.5], [8.5, -12.5], [10.5, -9.5], [5, -9.5]); rr(ctx, -4, -13.2, 6.5, 4.6, 1.2, glass); rr(ctx, -14, -7.3, 27.5, 1.6, .5, '#fffaf0');
+  } else {
+    const [a, b, c, d] = f.model ? [-3, 0, 5, 9] : [-11.5, -8, 3.5, 8];
+    poly(ctx, dark, [a, -8.5], [b, -14], [c, -14], [d, -8.5]);
+    if (f.model) { rr(ctx, -14, -10, 12, 3, 1, dark); rr(ctx, -11.5, -12, 7, 3.5, 1, '#c9905c'); } // pickup with a crate
+    else { poly(ctx, glass, [a + 3.2, -9.3], [b + 1.6, -12.6], [-3.6, -12.6], [-3.6, -9.3]); }
+    poly(ctx, glass, [f.model ? 1.4 : -1, -9.3], [f.model ? 1.4 : -1, -12.6], [c - .6, -12.6], [d - 2.6, -9.3]);
+    rr(ctx, -14, -9, 28, 6.5, [2.5, 4, 2, 2], f.paint);
+  }
+  rr(ctx, 12, -7.5, 2.2, 2.4, 1, '#fff3b0'); rr(ctx, -14.2, -7.5, 1.7, 2.4, .8, '#ff5a48'); rr(ctx, -14, -3.8, 28, 1.6, .8, dark);
+  ctx.restore();
+  for (const x of [-8.5, 8]) {
+    ctx.fillStyle = '#2f333d'; ctx.beginPath(); ctx.arc(x, -2.9, 3.4, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#c3ccd4'; ctx.beginPath(); ctx.arc(x, -2.9, 1.5, 0, TAU); ctx.fill();
+  }
 }
 
 function drawFolk(f) {
@@ -80,7 +103,7 @@ function drawFolk(f) {
     ctx.restore();
   };
   ctx.save(); ctx.translate(q.x, q.y);
-  ctx.fillStyle = '#5a4a7026'; ctx.beginPath(); ctx.ellipse(0, 0, (f.kind === 'walk' ? 5 : 10) * s, 2.4 * s, 0, 0, TAU); ctx.fill();
+  ctx.fillStyle = '#5a4a7026'; ctx.beginPath(); ctx.ellipse(0, 0, (f.kind === 'walk' ? 5 : f.kind === 'car' ? 15 : 10) * s, 2.4 * s, 0, 0, TAU); ctx.fill();
   ctx.scale(s * f.face, s); ctx.translate(0, -up); ctx.lineCap = ctx.lineJoin = 'round';
   const arm = mix(f.top, '#3a2a50', .18);
   if (f.kind === 'walk') {
@@ -89,7 +112,8 @@ function drawFolk(f) {
     line(2, arm, [0, -14 - bob], [k * 1.1 - .5, -8.6 - bob]);
     body(0, -7 - bob, 0);
     line(2, arm, [0, -13.500 - bob], [-k * 1.1 + .5, -8.2 - bob]);
-  } else if (f.kind === 'bike') {
+  } else if (f.kind === 'car') drawAuto(f);
+  else if (f.kind === 'bike') {
     const px = Math.cos(f.step) * 2, py = Math.sin(f.step) * 2;
     ring(-6.8, -4.8, 4.3, '#3b3f4a', 1.4); ring(6.8, -4.8, 4.3, '#3b3f4a', 1.4);
     line(2, mix(f.legs, '#2a2040', .25), [-2.6, -12], [1.500 - px * .3, -8.500 - py * .5], [-px, -4.6 - py]);

@@ -160,11 +160,11 @@ function steer(id, m) {
   const e = xy.length - xy.length % 2;
   cursors.set(k, { x: xy[e - 2] * W, y: xy[e - 1] * H, c: peers.get(id).color, up: 0 });
 }
-const ACTIONS = { night: () => switchNight(), season: () => nextSeason(), sound: () => $('mute').click(), land: () => newLand() };
+const ACTIONS = { night: () => switchNight(), season: () => nextSeason(), sound: () => $('mute').click(), music: () => $('music').click(), land: () => newLand() };
 function tellPeers() {
   const n = r => [...peers.values()].filter(p => p.role === r && isOpen(p)).length, room = { there: true, control: n('control'), watch: n('watch') };
   for (const p of peers.values()) if (isOpen(p)) {
-    const m = JSON.stringify({ room, shape: W / H, sky: (H - HZ) / H, night: !!festival, season, muted: sfx.muted, color: p.color });
+    const m = JSON.stringify({ room, shape: W / H, sky: (H - HZ) / H, night: !!festival, season, muted: sfx.muted, music: sfx.music, color: p.color });
     if (m !== p.sent) p.dc.send(p.sent = m);
   }
 }
@@ -215,7 +215,7 @@ function onSignal(type, from, d) {
 }
 
 /* ---------- the phone as a pad: a small map of the big screen, nothing of the game is drawn ---------- */
-const big = { shape: 16 / 9, sky: .13, night: false, season: 0, muted: false, color: PLAYERS[0] };
+const big = { shape: 16 / 9, sky: .13, night: false, season: 0, muted: false, music: true, color: PLAYERS[0] };
 const pad = $('pad'), pen = pad.getContext('2d'), fingers = new Map();
 let trail = [], padW = 1, padH = 1, penOn = false;
 function layPad() {
@@ -225,7 +225,7 @@ function layPad() {
   if (pad.width !== Math.round(padW * k) || pad.height !== Math.round(padH * k)) { pad.width = Math.round(padW * k); pad.height = Math.round(padH * k); pad.style.width = padW + 'px'; pad.style.height = padH + 'px'; }
   $('turn').hidden = !(big.shape > 1 && r.height > r.width);
   $('do-night').querySelector('span').textContent = big.night ? 'Day' : 'Night';
-  $('do-night').classList.toggle('on', big.night); $('do-sound').classList.toggle('off', big.muted);
+  $('do-night').classList.toggle('on', big.night); $('do-sound').classList.toggle('off', big.muted); $('do-music').classList.toggle('off', !big.music);
   $('control').style.setProperty('--mine', big.color);
   if (!penOn) drawPad();
 }
@@ -264,6 +264,7 @@ for (const n of ['touchstart', 'touchmove', 'gesturestart', 'contextmenu', 'dblc
 $('do-night').onclick = () => tellHost(['do', 'night']);
 $('do-season').onclick = () => tellHost(['do', 'season']);
 $('do-sound').onclick = () => tellHost(['do', 'sound']);
+$('do-music').onclick = () => tellHost(['do', 'music']);
 holdButton($('do-land'), () => tellHost(['do', 'land']));
 addEventListener('resize', layPad);
 

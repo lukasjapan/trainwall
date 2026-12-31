@@ -14,13 +14,14 @@ Museum in Ebina. All graphics, sounds and code here are our own.
 - Mountains get tunnels and the river gets bridges.
 - Houses, shops, a school, a castle and more appear as you build. They hop aside for new track.
 - The ring around the sun fills up as you draw: evening, then a night with fireworks, then the next season. A day lasts at least 100 seconds and a night about a minute (`DAY_TIME`, `FEST_TIME` and friends at the top of `night.js`).
-- People walk, cycle and ride kick scooters between the houses, and wait for passing trains (`folk.js`). Aeroplanes and helicopters fly over (`air.js`).
-- Tap trains, people, aircraft, houses, mountains and the duck. Tap the grass to plant something.
+- People walk, cycle, ride kick scooters and drive cars between the houses, and wait for passing trains (`folk.js`). Aeroplanes and helicopters fly over (`air.js`).
+- Tap trains, people, cars, aircraft, houses, mountains and the duck. Tap the grass to plant something.
+- A small jazz band plays along. Drawing plays the solo, new houses and trains fall in on the beat, and a bigger town brings in more of the band. The note button turns the music off.
 - Hold the top-left button for one second to start a new land.
 
 ## Code
 
-Plain HTML and canvas in `public/`, with no dependencies. `art.js` is how things look and sound, `night.js` is the length of the day and the lights, `game.js` is the world and the rules. To run it, open `public/index.html`.
+Plain HTML and canvas in `public/`, with no dependencies. `art.js` is how things look, `sound.js` is the jazz band and all sounds, `night.js` is the length of the day and the lights, `game.js` is the world and the rules. To run it, open `public/index.html`.
 
 ## Big screen and phones
 
