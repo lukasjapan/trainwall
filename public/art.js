@@ -280,6 +280,14 @@ const sfx = (() => {
     g.gain.setValueAtTime(.0001, t); g.gain.linearRampToValueAtTime(vol, t + .012); g.gain.exponentialRampToValueAtTime(.0001, t + len);
     o.connect(g); g.connect(out); o.start(t); o.stop(t + len + .02);
   }
+  let noise;
+  function hiss(len, vol, type, f, delay, to) { // filtered noise, for everything that is not a note
+    if (!noise) { noise = ac.createBuffer(1, ac.sampleRate, ac.sampleRate); const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
+    const t = ac.currentTime + delay, n = ac.createBufferSource(), q = ac.createBiquadFilter(), g = ac.createGain();
+    n.buffer = noise; n.loop = true; q.type = type; q.frequency.setValueAtTime(f, t); if (to) q.frequency.exponentialRampToValueAtTime(to, t + len);
+    g.gain.setValueAtTime(.0001, t); g.gain.linearRampToValueAtTime(vol, t + Math.min(.012, len / 4)); g.gain.exponentialRampToValueAtTime(.0001, t + len);
+    n.connect(q); q.connect(g); g.connect(out); n.start(t, Math.random()); n.stop(t + len + .02);
+  }
   const SCALE = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24], hz = n => 261.6 * 2 ** (n / 12);
   return {
     wake, get muted() { return muted; }, get ready() { return !!ac && ac.state === 'running'; },
@@ -290,7 +298,11 @@ const sfx = (() => {
     boing() { if (ok('boing', .08)) { tone(240, .28, .2, 'triangle', 0, 520); tone(520, .2, .1, 'triangle', .1, 380); } },
     toot(c, v = 1) { if (ok('toot', .25)) for (const [d, l] of [[0, .16], [.2, .42]]) for (const n of [0, 4, 7]) tone(hz(n + [0, 2, -3, 5, 7, -5][c]), l, .09 * v, 'triangle', d); },
     quack() { if (ok('quack', .15)) for (const d of [0, .17]) tone(520, .13, .09, 'sawtooth', d, 300); },
-    boom() { if (ok('boom', .12)) { tone(150, .5, .25, 'sine', 0, 45); for (let i = 0; i < 4; i++) tone(rnd(900, 2200), .3, .03, 'triangle', .08 + i * .06); } },
+    boom() { // a soft thud far away, then a crackle that dies down
+      if (!ok('boom', .12)) return;
+      const far = rnd(.6, 1); hiss(1.1, 1.8 * far, 'lowpass', rnd(260, 380), 0, 60);
+      for (let i = 0; i < 16; i++) { const at = .18 + Math.random() ** 1.6 * 1.1; hiss(rnd(.02, .05), .24 * far * (1.35 - at), 'bandpass', rnd(1800, 4200), at); }
+    },
     jingle() { if (ok('jingle', 1)) [0, 4, 7, 12, 9, 12, 16, 19].forEach((n, i) => { tone(hz(n), .6, .16, 'triangle', i * .15); tone(hz(n - 12), .5, .08, 'sine', i * .15); }); },
   };
 })();
