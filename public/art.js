@@ -263,16 +263,20 @@ function carSprite(col, part, a, lit, f, glow = false) {
 
 /* ---------- sound: everything is synthesised ---------- */
 const sfx = (() => {
-  let ac, out, muted = false; const lastAt = {};
+  let ac, out, muted = false, touched = false, began = -9e3; const lastAt = {};
   const wake = () => {
+    /* A context made before the first touch can stay late or silent for good, so the first touch makes a new one */
+    const first = !touched && !!navigator.userActivation?.isActive;
+    if (first) { touched = true; began = performance.now(); if (ac && ac.state !== 'running') { ac.close().catch(() => {}); ac = null; } }
     if (!ac) {
       const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
       if (navigator.audioSession) navigator.audioSession.type = 'playback'; // iPad and iPhone: also with the silent switch on
       ac = new AC(); out = ac.createGain(); out.gain.value = muted ? 0 : .5;
       const c = ac.createDynamicsCompressor(); out.connect(c); c.connect(ac.destination);
     }
-    if (ac.state !== 'running') ac.resume().catch(() => {});
+    if (ac.state !== 'running') ac.resume().then(() => { if (first) sfx.pop(); }).catch(() => {});
   };
+  for (const n of ['touchend', 'click']) addEventListener(n, e => { if (e.isTrusted) wake(); }, true); // Safari does not count every pointerup as a touch
   const ok = (k, gap) => { if (!ac || ac.state !== 'running' || muted) return false; if (now - (lastAt[k] ?? -9) < gap) return false; lastAt[k] = now; return true; };
   function tone(f, len, vol, type = 'sine', delay = 0, to) {
     const t = ac.currentTime + delay, o = ac.createOscillator(), g = ac.createGain();
@@ -291,7 +295,10 @@ const sfx = (() => {
   const SCALE = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24], hz = n => 261.6 * 2 ** (n / 12);
   return {
     wake, get muted() { return muted; }, get ready() { return !!ac && ac.state === 'running'; },
-    toggle() { muted = !muted; wake(); if (out) out.gain.value = muted ? 0 : .5; },
+    toggle() {
+      if (!muted && performance.now() - began < 600) return; // this very tap has just started the sound
+      muted = !muted; wake(); if (out) out.gain.value = muted ? 0 : .5;
+    },
     note(h) { if (ok('note', .07)) { const f = hz(SCALE[clamp(Math.floor(h * SCALE.length), 0, 10)]); tone(f, .5, .16, 'triangle'); tone(f * 2, .3, .05); } },
     pop() { if (ok('pop', .06)) tone(rnd(420, 560), .12, .12, 'sine', 0, 950); },
     hop() { if (ok('hop', .1)) tone(300, .16, .1, 'triangle', 0, 620); },
