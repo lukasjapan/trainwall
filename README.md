@@ -38,3 +38,7 @@ the same Wi-Fi is asked whether to **draw from here** (the phone becomes a pad, 
 `public/link.js` does this over WebRTC. The public [PeerJS](https://peerjs.com/) server passes on the handshake; drawing
 and video go directly between the devices. The shared id is a hash of a fixed secret and the home internet address, so
 it does not work across mobile data, a VPN or iCloud Private Relay. If the server is out of reach, the game runs alone.
+
+## The artifact version with wishes
+
+`artifact/` turns the game into a Claude artifact with a microphone button: say a wish in any language ("a dinosaur running") and Claude writes it into the running game. It uses the Claude plan of whoever plays. `node artifact/build.mjs <folder>` puts the files together from `public/`; `artifact/wish.js` holds the rules for Claude, the listening, and the hooks into the game. The page needs the capabilities `sample`, `speech`, `dictation` and `ui`. Wishes are gone after a reload or "start again".
