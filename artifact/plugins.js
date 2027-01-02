@@ -186,9 +186,14 @@ function hitActor(a, p) {
   return q.d < EDGE() && Math.abs(p.x - q.x) < w && p.y < y + 10 && p.y > y - h - 6;
 }
 
-/* ---------- weather: many small things that fall, rise or drift over the picture ---------- */
-function stepWeather(w, dt) { for (const p of w.drops) { const f = p.of; p.age += dt; p.y += f.fall * p.z * dt; p.x += (f.wind + Math.sin(p.age * 2 + p.no) * f.wiggle) * dt; const m = f.size + 5; if (p.y > H + m) p.y = -m; if (p.y < -m) p.y = H + m; if (p.x > W + m) p.x = -m; if (p.x < -m) p.x = W + m; } }
-function drawWeather(w) { for (const p of w.drops) safe(w, () => { ctx.translate(p.x, p.y); ctx.scale(p.z, p.z); p.of.draw(ctx, p); }); }
+/* ---------- weather: always over the whole picture ---------- */
+const AREA = () => clamp(W * H / 330000, 1, 2.5); // a bigger screen needs more of it
+/* The n-th of m places that fill the picture evenly, with a little disorder */
+function scatter(n, m) { const c = Math.max(1, Math.round(Math.sqrt(m * W / H))), r = Math.ceil(m / c), row = Math.floor(n / c); return { x: ((n % c) + rnd(.1, .9)) / (row === r - 1 ? m - row * c : c) * W, y: (row + rnd(.1, .9)) / r * H }; }
+function stepWeather(w, dt) { for (const p of w.drops) { const f = p.of; p.age += dt; p.y += f.fall * p.z * dt; p.x += (f.wind + Math.sin(p.age * 2 + p.no) * f.wiggle) * dt; const m = f.size + 5; if (p.y > H + m) { p.y = -m; p.x = rnd(W); } else if (p.y < -m) { p.y = H + m; p.x = rnd(W); } if (p.x > W + m) { p.x = -m; p.y = rnd(H); } else if (p.x < -m) { p.x = W + m; p.y = rnd(H); } } }
+function drawWeather(w) {
+  for (const f of w.veils) safe(w, () => { ctx.globalAlpha = .6; f(ctx, W, H); });
+  for (const p of w.drops) safe(w, () => { ctx.translate(p.x, p.y); ctx.scale(p.z, p.z); p.of.draw(ctx, p); }); }
 
 /* ---------- looks: change how something looks that is there already ---------- */
 const val = (v, o, or) => typeof v === 'function' ? num(v(o), or) : num(v, or);
@@ -219,7 +224,7 @@ function gameFor(w) {
       for (let i = 0; i < n && w.actors.length < 60; i++) { const a = newActor(w, { ...o, on: o.on ?? 'land' }, w.actors.length); w.actors.push(a); made.push(a); if (o.start) o.start(a); }
       return o.count ? made : made[0] || newActor(w, { ...o, on: o.on ?? 'land' }, 0);
     },
-    weather(o) { need(o && typeof o.draw === 'function', 'weather({...}) needs draw(g, p)'); const of = { ...o, fall: num(o.fall, 90), wind: num(o.wind, 0), wiggle: num(o.wiggle, 12), size: num(o.size, 12) }; if (Math.abs(of.fall) + Math.abs(of.wind) < 5) of.fall = 20; for (let i = 0, n = clamp(num(o.count, 60), 1, 200); i < n && w.drops.length < 200; i++) w.drops.push({ of, no: w.drops.length, x: rnd(W), y: rnd(H), z: rnd(.6, 1.15), age: rnd(9) }); },
+    weather(o) { need(o && (typeof o.draw === 'function' || typeof o.all === 'function'), 'weather({...}) needs draw(g, p) or all(g, w, h)'); if (typeof o.all === 'function') w.veils.push(o.all); if (!o.draw) return; const of = { ...o, fall: num(o.fall, 90), wind: num(o.wind, 0), wiggle: num(o.wiggle, 12), size: num(o.size, 12) }; if (Math.abs(of.fall) + Math.abs(of.wind) < 5) of.wind = 15; for (let i = 0, n = Math.round(clamp(num(o.count, 60), 1, 200) * AREA()); i < n && w.drops.length < 400; i++) w.drops.push({ of, no: w.drops.length, ...scatter(i, n), z: rnd(.6, 1.15), age: rnd(9) }); },
     look(kind, o) { need(LOOKS.includes(kind), `look(): the kind has to be one of: ${LOOKS.join(', ')}`); need(o && typeof o === 'object', 'look(kind, {...})'); w.looks = w.looks.filter(l => l.kind !== kind); w.looks.push({ ...o, kind }); },
     speed(kind, f) { need(SPEEDS.includes(kind), `speed(): the kind has to be one of: ${SPEEDS.join(', ')}`); w.speeds[kind] = clamp(num(f, 1), 0, 8); },
     on(name, f) { need(EVENTS.includes(name), `on(): the event has to be one of: ${EVENTS.join(', ')}`); need(typeof f === 'function', 'on(event, function)'); w.ears.push([name, f]); },
@@ -253,7 +258,7 @@ function build(name, code) {
   need(!wrong, wrong); need(handed && typeof handed === 'object', 'the code has to be one object in braces');
   need(typeof handed.start === 'function', 'the object needs start(game)');
   for (const k of ['things', 'sky', 'land', 'draw']) need(!(k in handed), `${k}() is not part of a wish; use game.add({...}) or game.weather({...}) in start(game)`);
-  const w = { name, code, parts: handed, bad: '', cost: 0, slow: 0, actors: [], drops: [], looks: [], speeds: {}, ears: [], made: [], icon: null, empty: 0 };
+  const w = { name, code, parts: handed, bad: '', cost: 0, slow: 0, actors: [], drops: [], veils: [], looks: [], speeds: {}, ears: [], made: [], icon: null, empty: 0 };
   w.game = gameFor(w);
   // try it out of sight: two seconds of moving and one picture of everything
   safe(w, () => w.parts.start(w.game));
@@ -262,6 +267,11 @@ function build(name, code) {
   const shoot = (f, size) => { g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, 300, 300); const k = 150 / size; g.translate(150, 225); safe(w, () => { g.scale(k, k); g.lineCap = g.lineJoin = 'round'; f(g); }, g); return w.bad ? null : trim(c, g); };
   for (const a of new Map(w.actors.map(a => [a.draw, a])).values()) if (!w.bad) { const box = shoot(g => a.draw(g, a), a.size); if (!w.bad && !box) w.bad = 'draw(g, me) painted nothing near the ground point (0, 0)'; else if (a === one) w.icon = box; }
   if (!w.icon && w.drops[0] && !w.bad) w.icon = shoot(g => w.drops[0].of.draw(g, w.drops[0]), 12);
+  for (const f of w.veils) if (!w.bad) { // it has to reach all of the picture, or it is no weather
+    let t = 0; const was = now; try { for (let i = 0; i < 40 && !w.bad; i++) { now = was + i * .13; safe(w, () => { g.setTransform(300 / W, 0, 0, 300 / H, 0, 0); if (!i) g.clearRect(0, 0, W, H); g.lineCap = g.lineJoin = 'round'; f(g, W, H); }, g); } } finally { now = was; }
+    const d = g.getImageData(0, 0, 300, 300).data; for (let i = 3 + 300 * 4 * 180; i < d.length; i += 16) if (d[i] > 2) t++;
+    if (!w.bad && !t) w.bad = 'weather all(g, w, h) painted only the top of the picture; spread it over the whole height h';
+  }
   for (const l of w.looks) for (const f of [l.draw, l.over]) if (f && !w.bad) { const o = all(l.kind)[0] || { kind: l.kind, x: 0, y: 0, dir: 1, i: 0, height: 30 }; const box = shoot(g => f(g, o), 30); w.icon ||= box; }
   if (w.bad) { // the next try begins without the houses and tracks of this one
     const why = w.bad; for (const o of w.made) { if (o.pts) o.leaving ||= now; else o.gone ||= now; } clear(w); throw Error(why);
@@ -274,7 +284,7 @@ function trim(c, g) { // cut out what was painted, for the button that takes the
   if (r < 0) return null; const s = Math.max(r - l, b - t, 8) + 4, o = document.createElement('canvas'); o.width = o.height = 88;
   o.getContext('2d').drawImage(c, (l + r) / 2 - s / 2, (t + b) / 2 - s / 2, s, s, 0, 0, 88, 88); return o;
 }
-function clear(w) { w.bad = ''; if (typeof w.parts.stop === 'function') safe(w, () => w.parts.stop(w.game)); w.actors = []; w.drops = []; w.looks = []; w.speeds = {}; w.ears = []; }
+function clear(w) { w.bad = ''; if (typeof w.parts.stop === 'function') safe(w, () => w.parts.stop(w.game)); w.actors = []; w.drops = []; w.veils = []; w.looks = []; w.speeds = {}; w.ears = []; }
 function drop(w) { if (!wishes.includes(w)) return; wishes = wishes.filter(o => o !== w); for (const a of w.actors) if (!a.hidden && a.on !== 'sky' && a.on !== 'air') puff(a.x, a.y - a.size * .4, 10); clear(w); onWishes(); }
 function admit(w) { wishes.push(w); while (wishes.length > 10) drop(wishes[0]); onWishes(); }
 function stepWish(w, dt) {
@@ -282,7 +292,7 @@ function stepWish(w, dt) {
   for (const a of w.actors) safe(w, () => { if (a.over) { a.end ??= now; if (now - a.end > .35) a.off = true; } else stepActor(a, dt); });
   w.actors = w.actors.filter(a => !a.off); stepWeather(w, dt);
   // all its things are gone: so is the wish, unless it also changes the weather or the game
-  if (w.actors.length || w.drops.length || w.looks.length || w.ears.length || Object.keys(w.speeds).length) w.empty = 0; else if ((w.empty += dt) > (w.had ? .5 : 5)) w.done = true;
+  if (w.actors.length || w.drops.length || w.veils.length || w.looks.length || w.ears.length || Object.keys(w.speeds).length) w.empty = 0; else if ((w.empty += dt) > (w.had ? .5 : 5)) w.done = true;
   if (w.actors.length) w.had = true;
 }
 
