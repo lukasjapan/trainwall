@@ -133,7 +133,7 @@ const MOVES = {
     const pace = Math.max(12, num(a.speed, 60)), held = a.age < num(a.stay, STAY); a.v = pace;
     if (!held && (a.sx < -a.size || a.sx > W + a.size)) { a.over = true; return; }
     if (a.route === 'circle' && held) { a.ang = (a.ang ?? rnd(TAU)) + pace / (W * .3) * dt; a.sx = W / 2 + Math.cos(a.ang) * W * .36; a.sy = H * (.3 + .1 * Math.sin(a.ang)); a.dir = Math.sin(a.ang) > 0 ? -1 : 1; }
-    else { a.sx += pace * a.dir * dt; if (held && (a.dir > 0 ? a.sx > W * .92 : a.sx < W * .08)) { a.dir *= -1; a.high = rnd(.14, .42); } a.sy += (H * a.high + Math.sin(a.age * 1.3 + a.no) * 9 - a.sy) * Math.min(1, dt * 2); }
+    else { a.sx += pace * a.dir * dt; if (held && (a.dir > 0 ? a.sx > W * .92 : a.sx < W * .08)) { a.dir *= -1; a.high = rnd(.14, .42); } a.sy += (H * a.high + Math.sin(a.age * 1.3 + a.no) * 9 - a.sy) * Math.min(1, dt * .5); }
     const p = unproj({ x: a.sx, y: Math.min(H - 5, a.sy + H * .27) }); a.x = p.x; a.y = p.y;
   },
   sky(a, dt) { const v = num(a.speed, 0); if (v) { a.sx += v * dt; if (a.sx > W + a.size) a.sx = -a.size; if (a.sx < -a.size) a.sx = W + a.size; } a.y = cam - EDGE(); a.x = a.sx; },
@@ -186,11 +186,13 @@ function hitActor(a, p) {
   return q.d < EDGE() && Math.abs(p.x - q.x) < w && p.y < y + 10 && p.y > y - h - 6;
 }
 
-/* ---------- weather: always over the whole picture ---------- */
+/* ---------- weather: what falls goes over the whole picture, what drifts stays mostly in the upper third ---------- */
 const AREA = () => clamp(W * H / 330000, 1, 2.5); // a bigger screen needs more of it
+/* A height for something that drifts: most of it above `reach`, a little below, no hard edge */
+const drift = f => H * f.reach * (.04 + .8 * Math.random() + .45 * Math.random() ** 3);
 /* The n-th of m places that fill the picture evenly, with a little disorder */
 function scatter(n, m) { const c = Math.max(1, Math.round(Math.sqrt(m * W / H))), r = Math.ceil(m / c), row = Math.floor(n / c); return { x: ((n % c) + rnd(.1, .9)) / (row === r - 1 ? m - row * c : c) * W, y: (row + rnd(.1, .9)) / r * H }; }
-function stepWeather(w, dt) { for (const p of w.drops) { const f = p.of; p.age += dt; p.y += f.fall * p.z * dt; p.x += (f.wind + Math.sin(p.age * 2 + p.no) * f.wiggle) * dt; const m = f.size + 5; if (p.y > H + m) { p.y = -m; p.x = rnd(W); } else if (p.y < -m) { p.y = H + m; p.x = rnd(W); } if (p.x > W + m) { p.x = -m; p.y = rnd(H); } else if (p.x < -m) { p.x = W + m; p.y = rnd(H); } } }
+function stepWeather(w, dt) { for (const p of w.drops) { const f = p.of; p.age += dt; p.y += f.fall * p.z * dt; p.x += (f.wind + Math.sin(p.age * 2 + p.no) * f.wiggle) * dt; const m = f.size + 5; if (p.y > H + m) { p.y = -m; p.x = rnd(W); } else if (p.y < -m) { p.y = H + m; p.x = rnd(W); } if (p.x > W + m) { p.x = -m; p.y = p.of.reach < 1 ? drift(p.of) : rnd(H); } else if (p.x < -m) { p.x = W + m; p.y = p.of.reach < 1 ? drift(p.of) : rnd(H); } } }
 function drawWeather(w) {
   for (const f of w.veils) safe(w, () => { ctx.globalAlpha = .6; f(ctx, W, H); });
   for (const p of w.drops) safe(w, () => { ctx.translate(p.x, p.y); ctx.scale(p.z, p.z); p.of.draw(ctx, p); }); }
@@ -224,7 +226,7 @@ function gameFor(w) {
       for (let i = 0; i < n && w.actors.length < 60; i++) { const a = newActor(w, { ...o, on: o.on ?? 'land' }, w.actors.length); w.actors.push(a); made.push(a); if (o.start) o.start(a); }
       return o.count ? made : made[0] || newActor(w, { ...o, on: o.on ?? 'land' }, 0);
     },
-    weather(o) { need(o && (typeof o.draw === 'function' || typeof o.all === 'function'), 'weather({...}) needs draw(g, p) or all(g, w, h)'); if (typeof o.all === 'function') w.veils.push(o.all); if (!o.draw) return; const of = { ...o, fall: num(o.fall, 90), wind: num(o.wind, 0), wiggle: num(o.wiggle, 12), size: num(o.size, 12) }; if (Math.abs(of.fall) + Math.abs(of.wind) < 5) of.wind = 15; for (let i = 0, n = Math.round(clamp(num(o.count, 60), 1, 200) * AREA()); i < n && w.drops.length < 400; i++) w.drops.push({ of, no: w.drops.length, ...scatter(i, n), z: rnd(.6, 1.15), age: rnd(9) }); },
+    weather(o) { need(o && (typeof o.draw === 'function' || typeof o.all === 'function'), 'weather({...}) needs draw(g, p) or all(g, w, h)'); if (typeof o.all === 'function') w.veils.push(o.all); if (!o.draw) return; const of = { ...o, fall: num(o.fall, 90), wind: num(o.wind, 0), wiggle: num(o.wiggle, 12), size: num(o.size, 12) }; if (Math.abs(of.fall) + Math.abs(of.wind) < 5) of.wind = 15; of.reach = clamp(num(o.reach, Math.abs(of.fall) < 15 && of.size >= 40 ? .33 : 1), .1, 1); for (let i = 0, n = Math.round(clamp(num(o.count, 60), 1, 200) * AREA()); i < n && w.drops.length < 400; i++) w.drops.push({ of, no: w.drops.length, ...scatter(i, n), ...(of.reach < 1 ? { y: drift(of) } : {}), z: rnd(.6, 1.15), age: rnd(9) }); },
     look(kind, o) { need(LOOKS.includes(kind), `look(): the kind has to be one of: ${LOOKS.join(', ')}`); need(o && typeof o === 'object', 'look(kind, {...})'); w.looks = w.looks.filter(l => l.kind !== kind); w.looks.push({ ...o, kind }); },
     speed(kind, f) { need(SPEEDS.includes(kind), `speed(): the kind has to be one of: ${SPEEDS.join(', ')}`); w.speeds[kind] = clamp(num(f, 1), 0, 8); },
     on(name, f) { need(EVENTS.includes(name), `on(): the event has to be one of: ${EVENTS.join(', ')}`); need(typeof f === 'function', 'on(event, function)'); w.ears.push([name, f]); },
@@ -267,11 +269,7 @@ function build(name, code) {
   const shoot = (f, size) => { g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, 300, 300); const k = 150 / size; g.translate(150, 225); safe(w, () => { g.scale(k, k); g.lineCap = g.lineJoin = 'round'; f(g); }, g); return w.bad ? null : trim(c, g); };
   for (const a of new Map(w.actors.map(a => [a.draw, a])).values()) if (!w.bad) { const box = shoot(g => a.draw(g, a), a.size); if (!w.bad && !box) w.bad = 'draw(g, me) painted nothing near the ground point (0, 0)'; else if (a === one) w.icon = box; }
   if (!w.icon && w.drops[0] && !w.bad) w.icon = shoot(g => w.drops[0].of.draw(g, w.drops[0]), 12);
-  for (const f of w.veils) if (!w.bad) { // it has to reach all of the picture, or it is no weather
-    let t = 0; const was = now; try { for (let i = 0; i < 40 && !w.bad; i++) { now = was + i * .13; safe(w, () => { g.setTransform(300 / W, 0, 0, 300 / H, 0, 0); if (!i) g.clearRect(0, 0, W, H); g.lineCap = g.lineJoin = 'round'; f(g, W, H); }, g); } } finally { now = was; }
-    const d = g.getImageData(0, 0, 300, 300).data; for (let i = 3 + 300 * 4 * 180; i < d.length; i += 16) if (d[i] > 2) t++;
-    if (!w.bad && !t) w.bad = 'weather all(g, w, h) painted only the top of the picture; spread it over the whole height h';
-  }
+  for (const f of w.veils) if (!w.bad) safe(w, () => { g.setTransform(300 / W, 0, 0, 300 / H, 0, 0); f(g, W, H); }, g);
   for (const l of w.looks) for (const f of [l.draw, l.over]) if (f && !w.bad) { const o = all(l.kind)[0] || { kind: l.kind, x: 0, y: 0, dir: 1, i: 0, height: 30 }; const box = shoot(g => f(g, o), 30); w.icon ||= box; }
   if (w.bad) { // the next try begins without the houses and tracks of this one
     const why = w.bad; for (const o of w.made) { if (o.pts) o.leaving ||= now; else o.gone ||= now; } clear(w); throw Error(why);

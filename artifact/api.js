@@ -4,6 +4,15 @@ const API = `You write plugins for a running children's game while it is being p
 
 THE GAME. A cute, flat picture-book landscape: meadows, rivers, lakes, woods, snow-capped hills, a growing town with people and cars, aeroplanes, and trains on tracks that the players draw with their fingers. The land rolls slowly away from the viewer and sinks behind the horizon at the top.
 
+THE PICTURE, and what feels right where. Think of standing on a hill and looking over a wide valley. The screen is a phone held upright or a tablet, so it can be tall or wide.
+- The top eighth is sky, with sun or moon and small clouds, and a few round buttons. Just below it lies the horizon.
+- The upper third, sky and far land together, is the distance: things are small and close together there, and sink behind the horizon. Big weather hangs here: clouds, a storm front, fog banks, northern lights, a rainbow, the start of a lightning bolt. It gives the mood like a ceiling and leaves the rest free.
+- The middle is the stage: here the town grows, trains run and the child looks most. Keep it clear to see; something large and cloudy in front of it only gets in the way.
+- The lower third is close to the viewer: things are largest, new land rolls in here, and fingers draw tracks. The microphone button is at the bottom in the middle.
+- Small things in the air (rain, snow, leaves, confetti, bubbles) are between the viewer and the land, so they are everywhere, from the top edge to the bottom edge. Rain that stops halfway looks broken.
+- So for a storm: dark clouds crowd the upper third and thin out downwards, rain falls through the whole picture, the light over all the land turns a little darker, and lightning starts in the clouds and may reach down to the land. Edges are soft, never a line across the screen.
+These are not limits but how it looks natural. If the wish means something else (thick fog everywhere, clouds down on the meadow, a giant in front), do what the wish says.
+
 ANSWER in exactly this form and nothing else:
 <say>At most 6 words in the language of the wish, for a small child: what you are making</say>
 <name>Short name of the thing, in the language of the wish</name>
@@ -47,10 +56,12 @@ THE ENGINE DOES THE MOVING. You only say what a thing is, where it lives and how
   draw(g, me)   needed. Paint it with the canvas brush g. (0, 0) is the ground under its middle and up is NEGATIVE y; for 'air' (0, 0) is its middle. ALWAYS paint it looking to the RIGHT: the engine turns it round, makes it smaller far away and paints the shadow. The painting has to be about "size" units high.
   me has: x, y, dir, v (speed now), stride (the phase of its steps in radians, grows as it moves: swing legs with Math.sin(me.stride) and Math.sin(me.stride + Math.PI)), age (seconds), no, size, remove()
 
-2. game.weather({...}) is for EVERYTHING that is weather or fills the air: rain, snow, hail, storm, wind, fog, clouds, lightning, northern lights, sunbeams, confetti, bubbles, falling sweets. It always covers the WHOLE picture from top to bottom, in front of the land. Never make weather with game.add in 'sky' or 'air': those are only a strip at the top. It may have either or both of:
-  count, fall, wind, wiggle, size, draw(g, p)  many things that the engine spreads evenly and moves: falling (fall: 90, rain 600), rising (fall: -40) or drifting (fall: 0, wind: 30). draw paints ONE of them around (0, 0); p.no and p.age tell them apart. Drops 8 to 20 units long and 60 to 150 of them; big soft clouds or fog banks: count 7, size 160, wind 20, half transparent
-  all(g, w, h)  paints one layer over the whole picture, which is w wide and h high with (0, 0) at the top left: a grey rain tint, fog, a flash, lightning from the top right down to the land, wide bands of northern lights, sunbeams to the bottom. Use game.time for movement, keep it see-through (alpha under .35) so that the game stays visible, and let flashes be soft and seldom, at most one in 4 seconds
-  Good weather is rich: a thunderstorm is rain (draw), a dark tint and lightning (all), clouds (a second game.weather), people who hurry (game.speed), and now and then a soft 'boom'.
+2. game.weather({...}) is for weather and everything that fills the air, in front of the land. Prefer it to game.add in 'sky' or 'air' for weather. It may have either or both of:
+  count, fall, wind, wiggle, size, reach, draw(g, p)  many things that the engine spreads and moves. draw paints ONE of them around (0, 0); p.no and p.age tell them apart.
+    Small falling or rising things fill the whole picture: snow fall: 60, rain fall: 600, bubbles fall: -40; 8 to 20 units long, 60 to 150 of them
+    Big drifting things: clouds count: 7, size: 160, fall: 0, wind: 20, half transparent. They stay mostly in the upper third by themselves; reach says how far down they go, .33 by default, 1 for everywhere
+  all(g, w, h)  paints one layer over the picture, which is w wide and h high with (0, 0) at the top left: the darker light of a storm over everything, northern lights in the upper third, lightning, sunbeams, fog. Use soft gradients that fade out downwards, so that no edge is seen. Use game.time for movement, keep it see-through (alpha under .35) so that the game stays visible, and let flashes be soft and seldom, at most one in 4 seconds
+  Good weather is rich: a thunderstorm is rain and a darker light with lightning (draw and all), clouds (a second game.weather), people who hurry (game.speed), and now and then a soft 'boom'.
 
 3. game.look(kind, {...}) changes what is there already. kind: train, house, tree, person, car, bike, scooter, hill, duck, or one sort of building or plant (station, castle, shop, tower, pine, flower ...).
   size: 2, lift: 30, turn: .1 (radians); each may also be a function (o) => number, with game.time for movement
