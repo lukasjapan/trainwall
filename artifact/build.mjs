@@ -1,5 +1,5 @@
 /* Puts the artifact version together: node artifact/build.mjs <output folder>
-   It is the game from public/ without the phone link and the home screen parts, plus wish.js. */
+   It is the game from public/ without the phone link and the home screen parts, plus plugins.js, api.js and wish.js. */
 import { readFileSync as read, writeFileSync as write, mkdirSync, copyFileSync } from 'node:fs';
 const here = new URL('.', import.meta.url).pathname, pub = here + '../public/', out = process.argv[2] + '/';
 mkdirSync(out, { recursive: true });
@@ -11,7 +11,7 @@ swap('<title>trainwall</title>', `<title>Trainwall wishes</title>
 swap(/<link rel="icon"[\s\S]*?(?=<style>)/, '');
 swap(/  \.page \{[\s\S]*?(?=  \[hidden\])/, read(here + 'wish.css', 'utf8'));
 swap(/<div class="page" id="control">[\s\S]*?(?=<script src="art\.js">)/, read(here + 'wish.html', 'utf8'));
-swap('<script src="link.js">', '<script src="wish.js">');
+swap('<script src="link.js">', '<script src="plugins.js"></script>\n<script src="api.js"></script>\n<script src="wish.js">');
 write(out + 'index.html', html);
 for (const f of ['art', 'night', 'sound', 'folk', 'nature', 'air', 'game']) copyFileSync(`${pub}${f}.js`, `${out}${f}.js`);
-copyFileSync(here + 'wish.js', out + 'wish.js');
+for (const f of ['plugins.js', 'api.js', 'wish.js']) copyFileSync(here + f, out + f);

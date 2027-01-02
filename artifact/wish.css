@@ -1,14 +1,18 @@
   body:not([data-mode=host]) > .btns { display: none; }
+  #made { position: absolute; left: max(10px, env(safe-area-inset-left)); top: calc(max(10px, env(safe-area-inset-top)) + 54px); display: flex; flex-flow: column wrap; align-content: flex-start; gap: 8px; max-height: calc(100% - 230px); pointer-events: none; }
+  #made button { padding: 5px; background: #fffaf0e0; pointer-events: auto; animation: come .4s ease-out; } #made canvas { display: block; width: 34px; height: 34px; } #made span { display: grid; place-items: center; height: 34px; font: 600 22px/1 system-ui, sans-serif; }
+  #made i { position: absolute; right: -3px; top: -3px; width: 17px; height: 17px; border-radius: 50%; background: linear-gradient(45deg, #0000 44%, #fff 44% 56%, #0000 56%) center / 9px 9px no-repeat, linear-gradient(-45deg, #0000 44%, #fff 44% 56%, #0000 56%) center / 9px 9px no-repeat, #6b4a3a; }
+  @keyframes come { from { transform: scale(0); } 70% { transform: scale(1.15); } }
   #wishes { position: absolute; left: 0; right: 0; bottom: max(14px, env(safe-area-inset-bottom)); display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px 14px; pointer-events: none; font: 600 17px/1.3 ui-rounded, system-ui, sans-serif; color: #4a3328; }
   #wishes > * { pointer-events: auto; }
-  #say { flex: 0 1 auto; max-width: min(520px, calc(100% - 32px)); box-sizing: border-box; margin: 0; padding: 10px 18px; border-radius: 22px; background: #fffaf0; text-align: center; overflow-wrap: anywhere; pointer-events: none; }
+  #say { flex: 0 1 auto; max-width: min(300px, calc(100% - 32px)); box-sizing: border-box; margin: 0; padding: 4px 12px; border-radius: 14px; background: #fffaf0d9; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: center; pointer-events: none; }
   #write { display: flex; gap: 8px; width: min(440px, calc(100% - 32px)); }
   #words { flex: 1; min-width: 0; height: 44px; box-sizing: border-box; border: 0; border-radius: 22px; padding: 0 18px; font: inherit; color: inherit; background: #fffaf0; -webkit-user-select: text; user-select: text; }
   #words:focus-visible, #tongue:has(+ select:focus-visible) { outline: 3px solid #6b4a3a; }
   #write button { background: #b8402b; color: #fff; flex: none; }
   .row { flex-basis: 100%; height: 0; }
-  #wish { width: 68px; height: 68px; padding: 16px; background: #b8402b; color: #fff; }
-  #wish svg { width: 36px; height: 36px; } #wish:disabled { background: #fffaf0; color: #6b4a3a; }
+  #wish { width: 60px; height: 60px; padding: 13px; background: #b8402b; color: #fff; }
+  #wish svg { width: 34px; height: 34px; } #wish:disabled { background: #fffaf0; color: #6b4a3a; }
   #pen, #speak { background: #fffaf0e0; }
   #speak { position: relative; width: 44px; height: 44px; border-radius: 50%; } #tongue { display: grid; place-items: center; height: 100%; border-radius: 50%; font-size: 15px; }
   #lang { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; font-size: 16px; cursor: pointer; }
@@ -18,4 +22,4 @@
   [data-wish=listen] #wish { animation: hear 1.2s ease-in-out infinite; } [data-wish=make] #wish .glass { animation: turn 2.4s ease-in-out infinite; }
   @keyframes hear { 50% { box-shadow: 0 0 0 12px #b8402b55; } }
   @keyframes turn { 0%, 55% { transform: rotate(0); } 90%, 100% { transform: rotate(180deg); } }
-  @media (prefers-reduced-motion: reduce) { #wish, #wish .glass { animation: none !important; } }
+  @media (prefers-reduced-motion: reduce) { #wish, #wish .glass, #made button { animation: none !important; } }
